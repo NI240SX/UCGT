@@ -20,10 +20,10 @@ import java.util.concurrent.CountDownLatch;
 
 import javax.imageio.stream.MemoryCacheImageInputStream;
 
+import fr.ni240sx.ucgt.compression.CompressedData;
 import fr.ni240sx.ucgt.compression.Compression;
 import fr.ni240sx.ucgt.geometryFile.Geometry;
 import fr.ni240sx.ucgt.geometryFile.Part;
-import fr.ni240sx.ucgt.geometryFile.geometry.CompressedData;
 import fr.ni240sx.ucgt.geometryFile.part.TextureUsage;
 import fr.ni240sx.ucgt.geometryFile.part.mesh.Material;
 import fr.ni240sx.ucgt.geometryFile.textures.NFSTexture;
@@ -405,24 +405,25 @@ public class VisualController {
 							
 							visualNodes.add(b);
 							
-//							var t2 = new Tooltip(
-//									"Model="+Hash.getBIN(obj.lod[lod])+" ("+obj.name+"/"+String.format("0x%08X", obj.lod[lod])+")"+
-//						    		"\nChunk="+toString()+
-//						    		"\nGroupID="+pos.groupID+
-//						    		"\nInstanceID="+pos.instanceID+
-////						    		"\nPositionHash="+Hash.getBIN(pos.hash)+
-//						    		"\nObjectID="+pos.objectID+
-//						    		"\nv1="+pos.v1+
-//						    		"\nv2="+pos.v2+
-//						    		"\nv3="+pos.v3+
-//						    		"\nv4="+pos.v4+
-//						    		"\nv5="+pos.v5+
-//						    		"\nv6="+pos.v6+
-//						    		"\nv7="+pos.v7+
-//						    		"\nv8="+pos.v8
-//						    		);
-//							b.setOnMouseEntered(evt -> t2.show(b, evt.getScreenX()+10, evt.getScreenY()+10));
-//							b.setOnMouseExited(evt -> t2.hide());
+							var t2 = new Tooltip(
+									"Missing object!"+
+									"\nModel "+Hash.getBIN(obj.lod[0])+" ("+obj.name+"/"+String.format("0x%08X", obj.lod[0])+")"+
+						    		"\nIn Visible Section "+toString()+
+						    		"\nInstance Flags "+pos.InstanceFlags+
+						    		"\nLod Group"+pos.LodGroup+
+						    		"\nLoi Flags "+pos.LoiFlags+
+						    		"\nPca Vertex Colour Index LOD0 "+pos.PcaVertexColourIndexLOD0+
+						    		"\nPca Vertex Colour Index LOD1 "+pos.PcaVertexColourIndexLOD1+
+						    		"\nPca Vertex Colour Index LOD2 "+pos.PcaVertexColourIndexLOD2+
+						    		"\nPca Vertex Colour Index LOD3 "+pos.PcaVertexColourIndexLOD3+
+						    		"\nPreculler Info Index "+pos.PrecullerInfoIndex+
+						    		"\nScenery GUID "+pos.SceneryGUID+
+						    		"\nScenery Info Number "+pos.SceneryInfoNumber+
+						    		"\nSway Max Multiplier "+pos.SwayMaxMultiplier+
+						    		"\nW Speed Multiplier "+pos.WSpeedMultiplier
+						    		);
+							b.setOnMouseEntered(evt -> t2.show(b, evt.getScreenX()+10, evt.getScreenY()+10));
+							b.setOnMouseExited(evt -> t2.hide());
 //							b.setOnMouseClicked(evt -> {
 //								if (WorldEditorGUI.centerOnPart.isSelected()) WorldEditorGUI.viewport.moveCameraNoListener(
 //										(pos.boundsMax[X] + pos.boundsMin[X])/2,
@@ -430,33 +431,52 @@ public class VisualController {
 //										(pos.boundsMax[Z] + pos.boundsMin[Z])/2);
 //							});
 							
-					} else for (var mat : model.materials) {
-						var mv = new MeshView(mat.mesh);
-						mat.meshViews.add(mv);
+					} else {
+						var t2 = new Tooltip(
+								"\nModel "+Hash.getBIN(obj.lod[lod])+" ("+obj.name+"/"+String.format("0x%08X", obj.lod[lod])+")"+
+					    		"\nIn Visible Section "+toString()+
+					    		"\nInstance Flags "+pos.InstanceFlags+
+					    		"\nLod Group"+pos.LodGroup+
+					    		"\nLoi Flags "+pos.LoiFlags+
+					    		"\nPca Vertex Colour Index LOD0 "+pos.PcaVertexColourIndexLOD0+
+					    		"\nPca Vertex Colour Index LOD1 "+pos.PcaVertexColourIndexLOD1+
+					    		"\nPca Vertex Colour Index LOD2 "+pos.PcaVertexColourIndexLOD2+
+					    		"\nPca Vertex Colour Index LOD3 "+pos.PcaVertexColourIndexLOD3+
+					    		"\nPreculler Info Index "+pos.PrecullerInfoIndex+
+					    		"\nScenery GUID "+pos.SceneryGUID+
+					    		"\nScenery Info Number "+pos.SceneryInfoNumber+
+					    		"\nSway Max Multiplier "+pos.SwayMaxMultiplier+
+					    		"\nW Speed Multiplier "+pos.WSpeedMultiplier
+					    		);
 						
-						mv.setDepthTest(DepthTest.ENABLE);
-						if (mat.textureUsages.contains(TextureUsage.OPACITY) || mat.textureUsages.contains(TextureUsage.OPACITY_SPEC_REFL)) {
-							mv.setViewOrder(-1);
-							mv.setCullFace(CullFace.NONE);
-						}
+						for (var mat : model.materials) {
+							var mv = new MeshView(mat.mesh);
+							mat.meshViews.add(mv);
+							
+							mv.setDepthTest(DepthTest.ENABLE);
+							if (mat.textureUsages.contains(TextureUsage.OPACITY) || mat.textureUsages.contains(TextureUsage.OPACITY_SPEC_REFL)) {
+								mv.setViewOrder(-1);
+								mv.setCullFace(CullFace.NONE);
+							}
 
-						var m = pos.matrix;													
-						var transform = Transform.affine(m[0][0], m[0][1], m[0][2], pos.pos[X],
-								m[1][0], m[1][1], m[1][2], pos.pos[Y],
-								m[2][0], m[2][1], m[2][2], pos.pos[Z]);
-						mv.getTransforms().add(transform);
-					    
-						visualNodes.add(mv);
-						
-						
-//						mv.setOnMouseEntered(evt -> t2.show(mv, evt.getScreenX()+10, evt.getScreenY()+10));
-//						mv.setOnMouseExited(evt -> t2.hide());
-//						mv.setOnMouseClicked(evt -> {
-//							if (evt.isStillSincePress() && WorldEditorGUI.centerOnPart.isSelected()) WorldEditorGUI.viewport.moveCameraNoListener(
-//									(pos.boundsMax[X] + pos.boundsMin[X])/2, 
-//									(pos.boundsMax[Y] + pos.boundsMin[Y])/2, 
-//									(pos.boundsMax[Z] + pos.boundsMin[Z])/2);
-//						});
+							var m = pos.matrix;													
+							var transform = Transform.affine(m[0][0], m[0][1], m[0][2], pos.pos[X],
+									m[1][0], m[1][1], m[1][2], pos.pos[Y],
+									m[2][0], m[2][1], m[2][2], pos.pos[Z]);
+							mv.getTransforms().add(transform);
+						    
+							visualNodes.add(mv);
+							
+							
+							mv.setOnMouseEntered(evt -> t2.show(mv, evt.getScreenX()+10, evt.getScreenY()+10));
+							mv.setOnMouseExited(evt -> t2.hide());
+//							mv.setOnMouseClicked(evt -> {
+//								if (evt.isStillSincePress() && WorldEditorGUI.centerOnPart.isSelected()) WorldEditorGUI.viewport.moveCameraNoListener(
+//										(pos.boundsMax[X] + pos.boundsMin[X])/2, 
+//										(pos.boundsMax[Y] + pos.boundsMin[Y])/2, 
+//										(pos.boundsMax[Z] + pos.boundsMin[Z])/2);
+//							});
+						}
 					}
 					
 				}
@@ -481,13 +501,18 @@ public class VisualController {
 		var mesh = new TriangleMesh();
 		mesh.setVertexFormat(VertexFormat.POINT_TEXCOORD);
 		mesh.getTexCoords().addAll(0, 0);
+		addVerticalRectangle(mesh, x1, y1, z1, x2, y2, z2, 0);
+		return mesh;
+	}
+
+	public static void addVerticalRectangle(TriangleMesh mesh, float x1, float y1, float z1, float x2, float y2,
+			float z2, int off) {
 		mesh.getPoints().addAll(x1, y1, z1,
 				x1, y1, z2,
 				x2, y2, z1, 
 				x2, y2, z2);
-		mesh.getFaces().addAll(	0, 0, 	1, 0, 	2, 0,
-								1, 0, 	3, 0, 	2, 0);
-		return mesh;
+		mesh.getFaces().addAll(	off+0, 0, 	off+1, 0, 	off+2, 0,
+				off+1, 0, 	off+3, 0, 	off+2, 0);
 	}
 	public static TriangleMesh doVerticalRectangle(float x1, float y1, float z1, float x2, float y2, float z2, float nx, float ny, float nz) {
 		var mesh = new TriangleMesh();

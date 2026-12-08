@@ -35,7 +35,7 @@ public class ZModelerZ3D {
 	
 	public static void load(Geometry geom, File f) throws Exception{
 
-		System.out.println("Note : Z3D support is complex to implement because of the lack of documentation, and therefore still in beta. If you face issues, please report them !");
+//		System.out.println("Note : Z3D support is complex to implement because of the lack of documentation, and therefore still in beta. If you face issues, please report them !");
 		long time = System.currentTimeMillis();
 
 		geom.isImported = true;
@@ -57,7 +57,7 @@ public class ZModelerZ3D {
 		case "Z3DM":
 			throw new Exception("ZModeler 1 file detected : "+f.getName()+". Not implemented, please use ZModeler 2 (version 2.2.6 recommended).");
 		case "ZM2S":
-			System.out.println("ZModeler 2 file detected : "+f.getName());
+//			System.out.println("ZModeler 2 file detected : "+f.getName());
 			if (!(verMajor==2 && verMinor==6)) System.out.println("This file was saved with a ZModeler2 version different from 2.2.6 (2."+verMajor+"."+verMinor+"). Issues may occur.");
 			while (readBlock(in)) {
 				//read data blocks until ENDF reached

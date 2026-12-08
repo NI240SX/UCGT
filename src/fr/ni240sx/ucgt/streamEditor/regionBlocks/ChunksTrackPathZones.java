@@ -9,7 +9,9 @@ import java.util.ArrayList;
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
 import fr.ni240sx.ucgt.shared.Hash;
+import fr.ni240sx.ucgt.shared.reflection.PropertyEntryBase.Renderable;
 import fr.ni240sx.ucgt.streamEditor.StreamController;
+import fr.ni240sx.ucgt.streamEditor.WorldEditorGUI;
 import javafx.scene.DepthTest;
 import javafx.scene.control.Tooltip;
 import javafx.scene.effect.BlendMode;
@@ -23,10 +25,11 @@ import javafx.scene.shape.VertexFormat;
 
 import static fr.ni240sx.ucgt.geometryFile.part.mesh.Vertex.*;
 
-public class ChunksTrackPathZones implements Block {
+public class ChunksTrackPathZones extends ArrayList<fr.ni240sx.ucgt.streamEditor.regionBlocks.ChunksTrackPathZones.TrackPathZone> implements Block {
 
-	public ArrayList<TrackPathZone> trackPathZones = new ArrayList<>();
-	
+	private static final long serialVersionUID = 7323848651278632458L;
+
+
 	@Override
 	public BlockType getBlockID() {return BlockType.ChunksTrackPathZones;}
 
@@ -34,7 +37,7 @@ public class ChunksTrackPathZones implements Block {
 		var blockLength = in.getInt();
 		var blockStart = in.position();
 		while(in.position() < blockStart+blockLength) {
-			trackPathZones.add(new TrackPathZone(in));
+			this.add(new TrackPathZone(in));
 		}
 	}
 	
@@ -49,7 +52,7 @@ public class ChunksTrackPathZones implements Block {
 
 		out.write(buf.array());
 
-		for (var z : trackPathZones) out.write(z.save());
+		for (var z : this) out.write(z.save());
 		
 		buf = ByteBuffer.wrap(new byte[4]);
 		buf.order(ByteOrder.LITTLE_ENDIAN);
@@ -66,7 +69,7 @@ public class ChunksTrackPathZones implements Block {
 	}
 
 	
-	public static class TrackPathZone{
+	public static class TrackPathZone implements Renderable{
 		public eTrackPathZoneType type;
 		public float[] pos = new float[2];
 
@@ -81,6 +84,8 @@ public class ChunksTrackPathZones implements Block {
 		public short visitInfo;
 		
 		public int[] data = new int[4];
+		
+		
 		
 		TrackPathZone(ByteBuffer in){
 			type = eTrackPathZoneType.get(in.getInt());
@@ -175,7 +180,7 @@ public class ChunksTrackPathZones implements Block {
 		private MeshView flatMeshView;
 		private PhongMaterial mat;
 
-		public MeshView getFlatMesh() {
+		public MeshView asFlatMesh() {
 			if (flatMeshView != null) return flatMeshView;
 //			float depth = (visualChunks == null) ? -5 : 0;
 			float depth = -type.id;
@@ -225,6 +230,56 @@ public class ChunksTrackPathZones implements Block {
 		}
 		public void brightMeshColor() {
 			if (mat != null) mat.setDiffuseColor(Color.hsb(type.id, 1, 1));
+		}
+
+		
+		
+		
+		public eTrackPathZoneType getType() {return type;}
+		public void setType(eTrackPathZoneType type) {this.type = type;}
+		public float[] getPos() {return pos;}
+		public float[] getBoundsMin() {return boundsMin;}
+		public float[] getBoundsMax() {return boundsMax;}
+
+		public float[][] getPoints() {
+			return points;
+		}
+		public void setPoints(float[][] points) {
+			this.points = points;
+			flatMeshView = null;
+			this.asFlatMesh();
+		}
+		public float[] getDir() {return dir;}
+		public float getElev() {return elev;}
+		public void setElev(float elev) {this.elev = elev;}
+		public byte getZoneSource() {return zoneSource;}
+		public void setZoneSource(byte zoneSource) {this.zoneSource = zoneSource;}
+		public byte getCachedIndex() {return cachedIndex;}
+		public void setCachedIndex(byte cachedIndex) {this.cachedIndex = cachedIndex;}
+		public short getVisitInfo() {return visitInfo;}
+		public void setVisitInfo(short visitInfo) {this.visitInfo = visitInfo;}
+		public int[] getData() {return data;}
+
+		@Override
+		public void setRendered(boolean doRender) {
+			if (doRender) {
+				this.asFlatMesh();
+				if (!WorldEditorGUI.trackPathZonesGroup.getChildren().contains(flatMeshView)) WorldEditorGUI.trackPathZonesGroup.getChildren().add(flatMeshView);
+			} else {
+				if (flatMeshView == null) return;
+				if (WorldEditorGUI.trackPathZonesGroup.getChildren().contains(flatMeshView)) WorldEditorGUI.trackPathZonesGroup.getChildren().remove(flatMeshView);
+			}
+		}
+
+		@Override
+		public boolean getRendered() {
+			if (flatMeshView == null) return false;
+			return WorldEditorGUI.trackPathZonesGroup.getChildren().contains(flatMeshView);
+		}
+		
+		@Override
+		public String toString() {
+			return "%s (%.2f; %.2f)".formatted(type.name(), pos[X], pos[Y]);
 		}
 
 	}

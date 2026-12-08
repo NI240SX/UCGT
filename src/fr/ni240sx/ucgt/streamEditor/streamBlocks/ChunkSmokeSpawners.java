@@ -43,7 +43,7 @@ public class ChunkSmokeSpawners extends ArrayList<fr.ni240sx.ucgt.streamEditor.s
 		for (int i=0; i<numSpawners;i++) {
 			this.add(new SmokeSpawner(in));
 		}
-		}catch (Exception ex) {
+		}catch (@SuppressWarnings("unused") Exception ex) {
 			//ex.printStackTrace();
 		}
 		in.position(blockStart+blockLength);

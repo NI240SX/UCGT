@@ -6,18 +6,19 @@ import java.util.Objects;
 import fr.ni240sx.ucgt.geometryFile.part.mesh.X360.HalfPrecisionFloat;
 
 public class Vertex {
-	public static int X=0;
-	public static int Y=1;
-	public static int Z=2;
-	public static int W=3;
+	public static final int X=0;
+	public static final int Y=1;
+	public static final int Z=2;
+	public static final int W=3;
 
-	public static int U=0;
-	public static int V=1;
+	public static final int U=0;
+	public static final int V=1;
 
-	public static int R=0;
-	public static int G=1;
-	public static int B=2;
-	public static int A=3;
+	public static final int R=0;
+	public static final int G=1;
+	public static final int B=2;
+	public static final int A=3;
+
 	
 	public float[] pos = null; //pos[x], pos[y] etc	
 	public float[][] tex = null; //tex[0][u], tex[0][v]
@@ -69,9 +70,9 @@ public class Vertex {
 	public Vertex(int numTexChannels, boolean doColor, boolean doNormals, boolean doTangents) {
 		pos = new float[3];
 		if (numTexChannels > 0) tex = new float[numTexChannels][2];
-		if (doColor) color = new float[] {1.0f, 1.0f, 1.0f, 1.0f};
-		if (doNormals) norm = new float[] {1.0f, 0.0f, 0.0f, 1.0f};
-		if (doTangents) tan = new float[] {1.0f, 0.0f, 0.0f, 1.0f};
+		if (doColor) color = new float[4]; //{1.0f, 1.0f, 1.0f, 1.0f}
+		if (doNormals) norm = new float[4]; //1, 0, 0, 1
+		if (doTangents) tan = new float[4]; //1, 0, 0, 1
 	}
 
 	public Vertex(Vertex v) {
@@ -95,14 +96,14 @@ public class Vertex {
 			color[A] = v.color[A];
 		}
 		if (v.hasNormals()) {
-			norm = new float[] {1.0f, 0.0f, 0.0f, 1.0f};
+			norm = new float[4];
 			norm[X] = v.norm[X];
 			norm[Y] = v.norm[Y];
 			norm[Z] = v.norm[Z];
 			norm[W] = v.norm[W];
 		}
 		if (v.hasTangents()) {
-			tan = new float[] {1.0f, 0.0f, 0.0f, 1.0f};
+			tan = new float[4];
 			tan[X] = v.tan[X];
 			tan[Y] = v.tan[Y];
 			tan[Z] = v.tan[Z];
@@ -113,9 +114,9 @@ public class Vertex {
 	public Vertex(ByteBuffer in, VertexFormat vf) {
 		pos = new float[3];
 		if (vf.getNumTexChannels() > 0) tex = new float[vf.getNumTexChannels()][2];
-		if (vf.hasColor()) color = new float[] {1.0f, 1.0f, 1.0f, 1.0f};
-		if (vf.hasNormals()) norm = new float[] {1.0f, 0.0f, 0.0f, 1.0f};
-		if (vf.hasTangents()) tan = new float[] {1.0f, 0.0f, 0.0f, 1.0f};
+		if (vf.hasColor()) color = new float[4];
+		if (vf.hasNormals()) norm = new float[4];
+		if (vf.hasTangents()) tan = new float[4];
 		
 		int curTexChannel = 0;
 		for (var comp : vf.components) {

@@ -41,6 +41,8 @@ public class Part implements Block {
 	public String lod;
 	public String name;
 	
+	public boolean isShallowCopy = false;
+	
 	public Part(ByteBuffer in) throws Exception {
 		
 		in.order(ByteOrder.LITTLE_ENDIAN);
@@ -175,6 +177,7 @@ public class Part implements Block {
 	public Part(Part p, String carname, String substring) {
 		if (carname == null) carname = Geometry.UNDETERMINED_CARNAME;
 		// no need to be a deep copy (this is used for generated LODs), only the header changes
+		this.isShallowCopy = true;
 		this.header = new PartHeader(p.header, carname+"_"+substring);
 		this.texusage = p.texusage;
 		this.strings = p.strings;
@@ -197,7 +200,7 @@ public class Part implements Block {
 	 * @param SectionName
 	 */
 	public Part(Geometry geom, String partname) {
-		this(geom.carname, partname, geom.platform);
+		this(geom.carname, partname.toUpperCase(), geom.platform);
 		geom.parts.add(this);
 
 		if (!geom.renameParts.isEmpty()) {

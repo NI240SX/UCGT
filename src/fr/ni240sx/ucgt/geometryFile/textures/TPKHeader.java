@@ -6,9 +6,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 
-import fr.ni240sx.ucgt.geometryFile.geometry.UnknownBlock;
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
+import fr.ni240sx.ucgt.shared.UnknownBlock;
 
 public class TPKHeader implements Block {
 	

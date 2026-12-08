@@ -5,20 +5,21 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.HashMap;
 
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
+import fr.ni240sx.ucgt.shared.Hash;
+
 import static fr.ni240sx.ucgt.geometryFile.part.mesh.Vertex.*;
 
 public class TrackPathBarriers extends ArrayList<fr.ni240sx.ucgt.streamEditor.regionBlocks.TrackPathBarriers.TrackPathBarrier> implements Block {
-
-/**
-	 * 
-	 */
 	private static final long serialVersionUID = -8210835100273328074L;
 
-
-//	public ArrayList<TrackPathBarrier> trackPathBarriers = new ArrayList<>();
+    static HashMap<Integer,Integer> barrierSplineHashes = new HashMap<>();
+	static {
+		for (int i=0; i<10000; i++) barrierSplineHashes.put(Hash.calcBin("BARRIER_SPLINE_%04d".formatted(i)), i);
+	}
 	
 	@Override
 	public BlockType getBlockID() {return BlockType.TrackPathBarriers;}
@@ -92,5 +93,21 @@ public class TrackPathBarriers extends ArrayList<fr.ni240sx.ucgt.streamEditor.re
 			bb.putInt(GroupHash);
 			return bb.array();
 		}
+		
+		@Override
+		public String toString() {
+			return barrierSplineHashes.get(GroupHash) != null ? "BARRIER_SPLINE_%04d".formatted(barrierSplineHashes.get(GroupHash)) : Hash.getBIN(GroupHash);
+		}
+
+		public int getGroupHash() {return GroupHash;}
+		public void setGroupHash(int groupHash) {GroupHash = groupHash;}
+		public byte getEnabled() {return Enabled;}
+		public void setEnabled(byte enabled) {Enabled = enabled;}
+		public byte getPlayerBarrier() {return PlayerBarrier;}
+		public void setPlayerBarrier(byte playerBarrier) {PlayerBarrier = playerBarrier;}
+		public byte getLeftHanded() {return LeftHanded;}
+		public void setLeftHanded(byte leftHanded) {LeftHanded = leftHanded;}
+		public float[] getFrom() {return from;}
+		public float[] getTo() {return to;}
 	}
 }

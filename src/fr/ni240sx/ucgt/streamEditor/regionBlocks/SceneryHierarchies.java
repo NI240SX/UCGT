@@ -9,13 +9,12 @@ import java.util.ArrayList;
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
 
-public class SceneryHierarchies implements Block {
+public class SceneryHierarchies extends ArrayList<Block> implements Block {
+	private static final long serialVersionUID = -7719301551331276273L;
 
 	@Override
 	public BlockType getBlockID() {return BlockType.ChunksSceneryHierarchies;}
-	
-	public ArrayList<Block> subBlocks = new ArrayList<>();
-	
+		
 	public SceneryHierarchies(ByteBuffer in) throws Exception {
 		var blockLength = in.getInt();
 		var blockStart = in.position();
@@ -23,12 +22,12 @@ public class SceneryHierarchies implements Block {
 		
 		if (Block.debug) System.out.println("\\/- Sub-blocks in ChunksSceneryHierarchies -\\/");
 		while(in.position() < blockStart+blockLength) {
-			if ((block = Block.read(in)) != null) subBlocks.add(block);
+			if ((block = Block.read(in)) != null) this.add(block);
 		}
 		if (Block.debug) System.out.println("/\\- Sub-blocks in ChunksSceneryHierarchies -/\\");
 		
 		// if there's more than one block only the last one is taken into account
-		for (var b : subBlocks) {
+		for (var b : this) {
 			switch (b.getBlockID()) {
 			default:
 				break;
@@ -47,7 +46,7 @@ public class SceneryHierarchies implements Block {
 
 		out.write(buf.array());
 		
-		for (var b : subBlocks) {
+		for (var b : this) {
 			out.write(b.save(out.size()));
 		}
 

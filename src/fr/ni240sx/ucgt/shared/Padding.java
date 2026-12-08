@@ -1,14 +1,9 @@
-package fr.ni240sx.ucgt.geometryFile.geometry;
+package fr.ni240sx.ucgt.shared;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-
-import fr.ni240sx.ucgt.shared.Block;
-import fr.ni240sx.ucgt.shared.BlockType;
-import fr.ni240sx.ucgt.shared.Utils;
-import fr.ni240sx.ucgt.shared.Versions;
 
 public class Padding implements Block {
 	
@@ -39,6 +34,11 @@ public class Padding implements Block {
 		buf.putInt(length); //length for later
 
 		return buf.array();
+	}
+	
+	@Override
+	public String toString() {
+		return getBlockID().name();
 	}
 
 	public static void makePadding(ByteArrayOutputStream out) throws IOException {

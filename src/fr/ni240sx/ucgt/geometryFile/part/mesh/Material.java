@@ -243,7 +243,7 @@ public class Material {
 	
 	/**
 	 * Create a material from a config line
-	 * @param carname the carname to use, controls car-specific textures using the placeholder %
+	 * @param g the geometry to use, controls car-specific textures using the placeholder %
 	 * @param l the config line to be interpreted
 	 */
 	public Material(Geometry g, String l) {

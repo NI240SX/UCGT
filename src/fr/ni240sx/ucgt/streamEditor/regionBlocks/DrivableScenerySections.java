@@ -8,14 +8,9 @@ import java.util.ArrayList;
 
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
+import fr.ni240sx.ucgt.streamEditor.StreamController;
 
 public class DrivableScenerySections extends ArrayList<fr.ni240sx.ucgt.streamEditor.regionBlocks.DrivableScenerySections.DrivableScenerySection> implements Block {
-
-//	public ArrayList<DrivableScenerySection> drivableScenerySection = new ArrayList<>();
-	
-	/**
-	 * 
-	 */
 	private static final long serialVersionUID = -8472025785878957482L;
 
 
@@ -96,6 +91,19 @@ public class DrivableScenerySections extends ArrayList<fr.ni240sx.ucgt.streamEdi
 			for (int i=NumVisibleSections; i<MaxVisibleSections; i++) bb.putShort((short) 0); //filler
 			bb.putInt(0);
 			return bb.array();
+		}
+		
+		
+		
+		public short getSectionNumber() {return SectionNumber;}
+		public void setSectionNumber(short sectionNumber) {SectionNumber = sectionNumber;}
+		public short getMostVisibleSections() {return MostVisibleSections;}
+		public void setMostVisibleSections(short mostVisibleSections) {MostVisibleSections = mostVisibleSections;}
+		public ArrayList<Short> getRelatedChunkIDs() {return relatedChunkIDs;}
+
+		@Override
+		public String toString() {
+			return StreamController.getSectionIDAsString(SectionNumber);
 		}
 	}
 }

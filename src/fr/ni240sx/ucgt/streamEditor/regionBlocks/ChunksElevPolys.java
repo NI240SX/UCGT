@@ -8,17 +8,12 @@ import java.util.ArrayList;
 
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
+import fr.ni240sx.ucgt.shared.Hash;
 import fr.ni240sx.ucgt.shared.Utils;
 
 import static fr.ni240sx.ucgt.geometryFile.part.mesh.Vertex.*;
 
 public class ChunksElevPolys extends ArrayList<fr.ni240sx.ucgt.streamEditor.regionBlocks.ChunksElevPolys.ElevPoly> implements Block {
-
-//	public ArrayList<ElevPoly> elevPolies = new ArrayList<>();
-	
-	/**
-	 * 
-	 */
 	private static final long serialVersionUID = 1100173830974207614L;
 
 
@@ -101,5 +96,15 @@ public class ChunksElevPolys extends ArrayList<fr.ni240sx.ucgt.streamEditor.regi
 		public static int numPoints() {
 			return 3;
 		}
+		
+		@Override
+		public String toString() {
+			return "ElevPoly %s".formatted(Hash.getBIN(DepthName));
+		}
+
+		public int getDepthName() {return DepthName;}
+		public void setDepthName(int depthName) {DepthName = depthName;}
+		public float[][] getVertices() {return vertices;}
+
 	}
 }
