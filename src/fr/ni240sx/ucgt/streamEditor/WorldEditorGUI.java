@@ -24,15 +24,19 @@ import fr.ni240sx.ucgt.geometryFile.gui.SearchableListView;
 import fr.ni240sx.ucgt.shared.Hash;
 import fr.ni240sx.ucgt.shared.OrbitCameraViewport;
 import fr.ni240sx.ucgt.shared.Versions;
+import fr.ni240sx.ucgt.shared.reflection.PropertyEntry;
+import fr.ni240sx.ucgt.shared.reflection.PropertyEntryBase;
+import fr.ni240sx.ucgt.shared.reflection.ReflectiveTreeItem;
+import fr.ni240sx.ucgt.streamEditor.regionBlocks.TrackPathBarriers.TrackPathBarrier;
 import fr.ni240sx.ucgt.streamEditor.regionBlocks.eTrackPathZoneType;
 import fr.ni240sx.ucgt.streamEditor.streamBlocks.CARP;
 import fr.ni240sx.ucgt.streamEditor.streamBlocks.CARP.UDataID;
 import fr.ni240sx.ucgt.streamEditor.streamBlocks.CARP.WRoad;
 import javafx.application.Application;
+import javafx.beans.value.ChangeListener;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.geometry.Insets;
-import javafx.geometry.Orientation;
 import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -49,8 +53,10 @@ import javafx.scene.shape.DrawMode;
 import javafx.scene.shape.MeshView;
 import javafx.scene.shape.Sphere;
 import javafx.scene.shape.TriangleMesh;
+import javafx.scene.shape.VertexFormat;
 import javafx.scene.text.TextAlignment;
 import javafx.scene.transform.Rotate;
+import javafx.scene.transform.Translate;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import tech.dashman.dashman.StageSizer;
@@ -99,6 +105,7 @@ public class WorldEditorGUI extends Application {
     private static CheckMenuItem regionRoadNetwork = new CheckMenuItem("Show road network (simple)");
     private static CheckMenuItem regionRoadNetworkDetailed = new CheckMenuItem("Show road network (detailed)");
     private static CheckMenuItem regionBarrierSplines = new CheckMenuItem("Show track path barrier splines");
+    private static CheckMenuItem regionCulling = new CheckMenuItem("Enable region element culling");
 
     public static CheckMenuItem visibleScenery = new CheckMenuItem("Show visible section scenery"); //TODO hide barriers -> scenery groups ?
     public static CheckMenuItem visibleHeliSheet = new CheckMenuItem("Show visible section heli sheet");
@@ -115,6 +122,10 @@ public class WorldEditorGUI extends Application {
     public static CheckMenuItem doSelfIllum = new CheckMenuItem("Show Illumination");
     public static CheckMenuItem doVertexColors = new CheckMenuItem("Show Vertex Colors");
 
+    private static Separator regionCullingDistSep = new Separator();
+    private static Label regionCullingDistLabel = new Label("Region elements culling");
+    private static Spinner<Double> regionCullingDist = new Spinner<>(0d, 100000d, 1500d, 50d);
+    
     public static ComboBox<String> displayLod = new ComboBox<>();
     public static ComboBox<eTrackPathZoneType> trackPathZoneFilter = new ComboBox<>();
     
@@ -131,12 +142,19 @@ public class WorldEditorGUI extends Application {
     public static WorldController mainStreamer = null;
     public static StreamController currentChunk;
     public static StreamController currentChunk_elev;
-    int chunkListType = 0;
+    static int chunkListType = 0;
     
-//    static HashMap<Integer,String> barrierSplineHashes = new HashMap<>();
-    static HashMap<Integer,Integer> barrierSplineHashes = new HashMap<>();
-
+    static TreeView<PropertyEntryBase> regionInfo = new TreeView<>();
+    
 	static ExecutorService streamer = Executors.newSingleThreadExecutor(r -> {
+	    Thread t = new Thread(r);
+	    t.setUncaughtExceptionHandler((thread, throwable) -> {
+	        throwable.printStackTrace();
+	    });
+	    return t;
+	});
+
+	static ExecutorService culler = Executors.newSingleThreadExecutor(r -> {
 	    Thread t = new Thread(r);
 	    t.setUncaughtExceptionHandler((thread, throwable) -> {
 	        throwable.printStackTrace();
@@ -179,9 +197,10 @@ public class WorldEditorGUI extends Application {
 //		Hash.addHashes(new File("data/stuff"));
 		Hash.addHashes(new File("data/worlddata"));
 //		for (int i=0; i<10000; i++) Hash.addBinHash("BARRIER_SPLINE_%04d".formatted(i), barrierSplineHashes);
-		for (int i=0; i<10000; i++) barrierSplineHashes.put(Hash.calcBin("BARRIER_SPLINE_%04d".formatted(i)), i);
         launch(args);
 		streamer.shutdownNow();
+		culler.shutdownNow();
+		texturesBuilder.shutdownNow();
         
         try {
 			writeSettings();
@@ -223,6 +242,7 @@ public class WorldEditorGUI extends Application {
 		writeSetting(bw, doVertexColors);
 		writeSetting(bw, forceLoadY);
 		writeSetting(bw, regionTrackMarkers);
+		writeSetting(bw, regionCulling);
 		
 		bw.close();
 	}
@@ -275,6 +295,7 @@ public class WorldEditorGUI extends Application {
         doVertexColors.setSelected(Boolean.valueOf(br.readLine()));
         forceLoadY.setSelected(Boolean.valueOf(br.readLine()));
         regionTrackMarkers.setSelected(Boolean.valueOf(br.readLine()));
+        regionCulling.setSelected(Boolean.valueOf(br.readLine()));
 		br.close();
 	}
 	
@@ -351,7 +372,7 @@ public class WorldEditorGUI extends Application {
 
         Menu menuRegion = new Menu("Region");
         menuRegion.getItems().addAll(regionBoundaries, regionPanoramaBoundaries, //regionTrackPathZones, 
-        		regionTrackMarkers, regionRoadNetwork, regionRoadNetworkDetailed, regionBarrierSplines);
+        		regionTrackMarkers, regionRoadNetwork, regionRoadNetworkDetailed, regionBarrierSplines, new SeparatorMenuItem(), regionCulling);
 
         regionBoundaries.setOnAction(e -> updateBoundaries());
         regionPanoramaBoundaries.setOnAction(e -> updateBoundaries());
@@ -478,6 +499,19 @@ public class WorldEditorGUI extends Application {
         		infSep, 
         		new Label("Camera pivot coordinates"), new Separator(), coordX, new Separator(), coordY, new Separator(), coordZ);
         
+        
+        double[] cullerPrevCamPos = new double[3];
+        double CULLER_UPDATE_THRESOLD = 50.0f;
+        ChangeListener<? super Number> cullerListener = (obs,was,is) -> {
+        	if (dist3D(cullerPrevCamPos, viewport.cameraPivotPosition) > CULLER_UPDATE_THRESOLD){
+        		cullerPrevCamPos[X] = (float) viewport.cameraPivotPosition.getX();
+        		cullerPrevCamPos[Y] = (float) viewport.cameraPivotPosition.getY();
+        		cullerPrevCamPos[Z] = (float) viewport.cameraPivotPosition.getZ();
+        		updateMarkers();
+        		updateBarrierSplines();
+        	}
+        };
+        
         windowTop.getChildren().addAll(menuBar, shortcutsBar);
         
         viewport = new OrbitCameraViewport(viewportGroup, 0, 0);
@@ -495,9 +529,40 @@ public class WorldEditorGUI extends Application {
 		coordY.textProperty().bind(viewport.cameraPivotPosition.yProperty().asString("%.2f"));
 		coordZ.textProperty().bind(viewport.cameraPivotPosition.zProperty().asString("%.2f"));
 
-        var partsPane = new SplitPane();
-        partsPane.getItems().addAll(streamInfo);
-        partsPane.setOrientation(Orientation.VERTICAL);
+        regionCulling.selectedProperty().addListener((obs, was, is) -> {
+        	if (was) {
+        		shortcutsBar.getChildren().removeAll(regionCullingDistSep, regionCullingDistLabel, regionCullingDist);
+        		viewport.cameraPivotPosition.xProperty().removeListener(cullerListener);
+        	}
+        	if (is) {
+        		shortcutsBar.getChildren().add(5, regionCullingDistSep);
+        		shortcutsBar.getChildren().add(5, regionCullingDistLabel);
+        		shortcutsBar.getChildren().add(5, regionCullingDist);
+        		viewport.cameraPivotPosition.xProperty().addListener(cullerListener);
+        		cullerListener.changed(null, null, null);
+        	}
+        });
+        regionCullingDist.valueProperty().addListener((obs, was, is) -> cullerListener.changed(null, null, null));
+        
+        if (regionCulling.isSelected()) {
+    		shortcutsBar.getChildren().add(5, regionCullingDistSep);
+    		shortcutsBar.getChildren().add(5, regionCullingDistLabel);
+    		shortcutsBar.getChildren().add(5, regionCullingDist);
+    		viewport.cameraPivotPosition.xProperty().addListener(cullerListener);
+    		cullerListener.changed(null, null, null);
+        }
+		
+//        var partsPane = new SplitPane();
+        var partsPane = new TabPane();
+        var tabSection = new Tab("Sel. Section");
+        var tabRegion = new Tab("Region");
+        
+        tabSection.setContent(streamInfo);
+        tabRegion.setContent(regionInfo);
+        
+//        partsPane.getItems().addAll(streamInfo);
+//        partsPane.setOrientation(Orientation.VERTICAL);
+        partsPane.getTabs().addAll(tabRegion, tabSection);
         
 //        var rightPane = new SplitPane();
 //        rightPane.getItems().addAll(partsPane);
@@ -789,8 +854,8 @@ public class WorldEditorGUI extends Application {
 				
 		Label versions = new Label("""
 				%s version %s built %s
-				needeka 2026
-				""".formatted(Versions.worldEditor_Name, Versions.worldEditor_Version, Versions.geom_build));
+				needeka %s
+				""".formatted(Versions.worldEditor_Name, Versions.worldEditor_Version, Versions.geom_build, Versions.year));
 		l.setWrapText(true);
 		l.setTextAlignment(TextAlignment.JUSTIFY);
 
@@ -1078,6 +1143,7 @@ public class WorldEditorGUI extends Application {
 			
 //			updateAllPartsDisplay();
 //			displaySelectedKit();
+			regionInfo.setRoot(mainStreamer == null ? null : new ReflectiveTreeItem(new PropertyEntry(mainStreamer, mainStreamer.toString())));
 			status.text.setText(null);
 			status.progress.setProgress(0);
 		});
@@ -1087,6 +1153,7 @@ public class WorldEditorGUI extends Application {
 	private static void updateBoundaries() {
 		boundariesGroup.getChildren().clear();
 		for (var s : mainStreamer.streamControllers) {
+//			if (regionCulling.isSelected() && s.boundary!= null && dist(s.boundary.Centre, viewport.cameraPivotPosition) > regionCullingDist.getValue()) continue;
 			var m = s.getFlatMesh();
 			if (m != null) {
 				if ((!s.isPanorama() && regionBoundaries.isSelected()) ||
@@ -1101,61 +1168,162 @@ public class WorldEditorGUI extends Application {
 		}
 	}
 
+	public static double dist3D(double[] p, Translate tr) {
+		return Math.sqrt((p[X]-tr.getX())*(p[X]-tr.getX()) +
+				(p[Y]-tr.getY())*(p[Y]-tr.getY()) +
+				(p[Z]-tr.getZ())*(p[Z]-tr.getZ()));
+	}
+	public static double dist3D(float[] p, Translate tr) {
+		return Math.sqrt((p[X]-tr.getX())*(p[X]-tr.getX()) +
+				(p[Y]-tr.getY())*(p[Y]-tr.getY()) +
+				(p[Z]-tr.getZ())*(p[Z]-tr.getZ()));
+	}
+	public static double dist2D(double[] p, Translate tr) {
+		return Math.sqrt((p[X]-tr.getX())*(p[X]-tr.getX()) +
+				(p[Y]-tr.getY())*(p[Y]-tr.getY()));
+	}
+	public static double dist2D(float[] p, Translate tr) {
+		return Math.sqrt((p[X]-tr.getX())*(p[X]-tr.getX()) +
+				(p[Y]-tr.getY())*(p[Y]-tr.getY()));
+	}
+
 	private static void updateTrackPathZones() {
 		trackPathZonesGroup.getChildren().clear();
 		for (var z : mainStreamer.zones1) 
 			if (
 					//regionTrackPathZones.isSelected() && 
 					(trackPathZoneFilter.getValue() == eTrackPathZoneType.ALL || trackPathZoneFilter.getValue() == z.type)) {
-			var m = z.getFlatMesh();
+			var m = z.asFlatMesh();
 			if (m != null) trackPathZonesGroup.getChildren().add(m);
 		}
 	}
 	
 	public static double MARKER_SPHERE_SIZE = 5;
+	private static HashMap<Object, Node> CULLING_INFO = new HashMap<>();
 	private static void updateMarkers() {
-		
-		markersGroup.getChildren().clear();
-		
-		if (regionTrackMarkers.isSelected()) for (var m : mainStreamer.trackPositionMarkers) {
-			var s = new Sphere(MARKER_SPHERE_SIZE);
-			s.setTranslateX(m.pos[X]);
-			s.setTranslateY(m.pos[Y]);
-			s.setTranslateZ(m.pos[Z]);
-			s.setMaterial(new PhongMaterial(Color.hsb(m.NameHash, 1, 1)));
-			s.setOnMouseClicked(e -> {
-				if (centerOnPart.isSelected() && e.isStillSincePress()) viewport.moveCameraNoListener(m.pos[X], m.pos[Y], m.pos[Z]);
+				
+		if (regionTrackMarkers.isSelected()) {
+			culler.execute(() -> {
+				var toRemove = new ArrayList<Node>();
+				var toAdd = new ArrayList<Node>();
+				for (var m : mainStreamer.trackPositionMarkers) {
+					if (regionCulling.isSelected() && dist3D(m.pos, viewport.cameraPivotPosition) > regionCullingDist.getValue().doubleValue()) {
+						if (CULLING_INFO.get(m) != null) {
+							toRemove.add(CULLING_INFO.get(m));
+							CULLING_INFO.remove(m);
+						}
+						continue;
+					}
+					if (CULLING_INFO.get(m) != null) continue;
+					
+					var s = new Sphere(MARKER_SPHERE_SIZE);
+					s.setTranslateX(m.pos[X]);
+					s.setTranslateY(m.pos[Y]);
+					s.setTranslateZ(m.pos[Z]);
+					s.setMaterial(new PhongMaterial(Color.hsb(m.NameHash, 1, 1)));
+					s.setOnMouseClicked(e -> {
+						if (centerOnPart.isSelected() && e.isStillSincePress()) viewport.moveCameraNoListener(m.pos[X], m.pos[Y], m.pos[Z]);
+					});
+					toAdd.add(s);
+					CULLING_INFO.put(m, s);
+					
+					var t = new Tooltip("TrackPositionMarker\n"+
+							"\nNameHash = "+Hash.getBIN(m.NameHash)+
+							"\nParam = "+Hash.getBIN(m.Param)+
+							"\nTrack Number = "+m.TrackNumber+
+							"\nScenery Groups Count = "+m.NumSceneryGroups+
+							"\nAngle = "+m.Angle);
+					s.setOnMouseEntered(e -> t.show(s, e.getScreenX()+10, e.getScreenY()+10));
+					s.setOnMouseExited(e -> t.hide());
+				}
+				javafx.application.Platform.runLater(() -> {
+					markersGroup.getChildren().removeAll(toRemove);
+					markersGroup.getChildren().addAll(toAdd);
+				});
 			});
-			markersGroup.getChildren().add(s);
-			
-			var t = new Tooltip("TrackPositionMarker\n"+
-					"\nNameHash = "+Hash.getBIN(m.NameHash)+
-					"\nParam = "+Hash.getBIN(m.Param)+
-					"\nTrack Number = "+m.TrackNumber+
-					"\nScenery Groups Count = "+m.NumSceneryGroups+
-					"\nAngle = "+m.Angle);
-			s.setOnMouseEntered(e -> t.show(s, e.getScreenX()+10, e.getScreenY()+10));
-			s.setOnMouseExited(e -> t.hide());
-
-		}
+		} else markersGroup.getChildren().clear();
 	}
 	
 	private static void updateBarrierSplines() {
-		
-		barrierSplinesGroup.getChildren().clear();
-		
-		if (regionBarrierSplines.isSelected()) for (var spline : mainStreamer.trackPathBarriers) {
-			var line = new MeshView(doVerticalRectangle(spline.from[X], spline.from[Y], 0, spline.to[X], spline.to[Y], 200));
-			line.setCullFace(CullFace.NONE);
-			
-			line.setMaterial(new PhongMaterial(Color.hsb(spline.GroupHash*20, 1, 1)));
-			barrierSplinesGroup.getChildren().add(line);
+		if (regionBarrierSplines.isSelected()) {
+			culler.execute(() -> {
+				var toRemove = new ArrayList<Node>();
+				var toAdd = new ArrayList<Node>();
+				
+				int currentHash = -1;
+				int idx = 0;
+				TrackPathBarrier prev = null;
+				TriangleMesh mesh = null;
+				for (var spline : mainStreamer.trackPathBarriers) {
+					//render all splines with the same group hash together to avoid shit performance
+					//removed culling did that instead
+					if (currentHash != spline.GroupHash) {
+						if (mesh != null) {
+//							if (regionCulling.isSelected() && dist2D(spline.from, viewport.cameraPivotPosition) > regionCullingDist.getValue().doubleValue()) {
+//								if (CULLING_INFO.get(spline) != null) {
+//									toRemove.add(CULLING_INFO.get(spline));
+//									CULLING_INFO.remove(spline);
+//								}
+//								continue;
+//							}
+//							if (CULLING_INFO.get(spline) != null) continue;
+							
+							var line = new MeshView(mesh);
+							line.setCullFace(CullFace.NONE);
+							
+							assert(prev != null);
+							line.setMaterial(new PhongMaterial(Color.hsb(prev.GroupHash*20, 1, 1)));
+							toAdd.add(line);
+//							CULLING_INFO.put(spline, line);
 
-			var t = new Tooltip(barrierSplineHashes.get(spline.GroupHash) != null ? "BARRIER_SPLINE_%04d".formatted(barrierSplineHashes.get(spline.GroupHash)) : Hash.getBIN(spline.GroupHash));
-			line.setOnMouseEntered(e -> t.show(line, e.getScreenX()+10, e.getScreenY()+10));
-			line.setOnMouseExited(e -> t.hide());	
+							var t = new Tooltip(prev.toString());
+							line.setOnMouseEntered(e -> t.show(line, e.getScreenX()+10, e.getScreenY()+10));
+							line.setOnMouseExited(e -> t.hide());
+						}
+						idx = 0;
+						mesh = new TriangleMesh();
+						mesh.setVertexFormat(VertexFormat.POINT_TEXCOORD);
+						mesh.getTexCoords().addAll(0, 0);
+						
+						
+						currentHash = spline.GroupHash;
+						prev = spline;
+					}
+					VisualController.addVerticalRectangle(mesh, spline.from[X], spline.from[Y], 0, spline.to[X], spline.to[Y], 200, idx);
+					idx +=4;
+					
+//					doVerticalRectangle(spline.from[X], spline.from[Y], 0, spline.to[X], spline.to[Y], 200)
+				}
+				if (prev != null) {
+//					if (regionCulling.isSelected() && dist2D(spline.from, viewport.cameraPivotPosition) > regionCullingDist.getValue().doubleValue()) {
+//					if (CULLING_INFO.get(spline) != null) {
+//						toRemove.add(CULLING_INFO.get(spline));
+//						CULLING_INFO.remove(spline);
+//					}
+//					continue;
+//				}
+//				if (CULLING_INFO.get(spline) != null) continue;
+				
+				var line = new MeshView(mesh);
+				line.setCullFace(CullFace.NONE);
+				
+				line.setMaterial(new PhongMaterial(Color.hsb(prev.GroupHash*20, 1, 1)));
+				toAdd.add(line);
+//				CULLING_INFO.put(spline, line);
 
-		}
+				assert(prev != null);
+				var t = new Tooltip(prev.toString());
+				line.setOnMouseEntered(e -> t.show(line, e.getScreenX()+10, e.getScreenY()+10));
+				line.setOnMouseExited(e -> t.hide());
+				}
+				javafx.application.Platform.runLater(() -> {
+					barrierSplinesGroup.getChildren().removeAll(toRemove);
+					barrierSplinesGroup.getChildren().addAll(toAdd);
+				});
+			});
+
+		} else barrierSplinesGroup.getChildren().clear();
+		
 	}
 	
 	private static void updateWorldGridRoadNetwork() {
@@ -1263,10 +1431,6 @@ public class WorldEditorGUI extends Application {
 		vec[0] /= prod;
 		vec[1] /= prod;
 		vec[2] /= prod;
-	}
-
-	private static TriangleMesh doVerticalRectangle(float x1, float y1, float z1, float x2, float y2, float z2) {
-		return VisualController.doVerticalRectangle(x1, y1, z1, x2, y2, z2);
 	}
 	
 	static class Point{

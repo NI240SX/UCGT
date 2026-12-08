@@ -3,18 +3,58 @@ package fr.ni240sx.ucgt.damageFile;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.HashMap;
 
+import fr.ni240sx.ucgt.damageFile.AttachBody.CMassSpring;
+import fr.ni240sx.ucgt.damageFile.AttachBody.CMassSpring.tAngleSpring;
+import fr.ni240sx.ucgt.damageFile.AttachBody.CMassSpring.tParticle;
+import fr.ni240sx.ucgt.damageFile.AttachBody.CMassSpring.tSpring;
+import fr.ni240sx.ucgt.damageFile.AttachBody.eMeshSkin;
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
+import fr.ni240sx.ucgt.shared.Hash;
 import fr.ni240sx.ucgt.shared.Utils;
 
-public class Damage implements Block {
 
-	float[] floats1_0;
-	String carname;
-	int[][] hashesTable;
-	DamageMarker[] markers;
-	DamageBody[] bodies;
+public class Damage implements Block {
+	
+	public static final boolean DEBUG = false;
+	
+	public static final int X=0;
+	public static final int Y=1;
+	public static final int Z=2;
+	public static final int W=3;
+
+	public static final int U=0;
+	public static final int V=1;
+
+	public static final int R=0;
+	public static final int G=1;
+	public static final int B=2;
+	public static final int A=3;
+	
+	
+	public AttachCollisionPlane[] m_CollisionMorphPlanes;
+	public String m_CarName;
+	
+	//AttachSystemInPhysics
+	public CGrowableArray<AttachTParam> m_AttachTParams;
+	
+	//AttachSystem
+	public CGrowableArray<AttachBody> m_ActiveBodies; //CGrowableArray<AttachBody*>
+	public CGrowableArray<AttachBody> m_Bodies; //CGrowableArray<AttachBody*>
+	public CGrowableArray<AttachSocket> m_Sockets; //CGrowableArray<AttachSocket*>
+	//AttachSystem->AttachPartInfoDB mPartDB
+	public CGrowableArray<AttachPartInfo> m_PartInfos;
+	public CGrowableArray<MaterialFile> m_MaterialFiles; //CGrowableArray<MaterialFile*>
+	public CGrowableArray<AttachMarkerInfo> m_MarkerInfos;
+
+	public CollisionEnvironment m_CollisionEnv;
+	public AttachReplay m_Replay;
+	
+	private AttachBody m_MainBody, m_MainBodyFFD; //TODO
+	private AttachCollisionGeomBB m_CollisionGeomBB;
 	
 	@Override
 	public BlockType getBlockID() {return BlockType.Damage;}
@@ -24,282 +64,182 @@ public class Damage implements Block {
 		
 		in.order(ByteOrder.LITTLE_ENDIAN);
 		
-		var blockLength = in.getInt(); //starts like a BIN block
+		//(*mem_image->__vt->StartHeader)(mem_image);		
+		//mem_image->m_bChunk == in.position()-4
+		
+		var blockLength = in.getInt(); //starts like a bChunk
 		var blockStart = in.position();
 
-		var unkID = in.getInt();
-		var unkLength = in.getInt();
-		var totalFileLength = in.getInt(); //blockLength+8
+		//mem_image->m_HeaderSize
+		var m_HeaderSize = in.getInt(); //includes bChunk header
+		//mem_image->m_DataSize
+		var m_DataSize = in.getInt();
+		//mem_image->m_TotalSize
+		var m_TotalSize = in.getInt(); //blockLength+8
+
+		//START OF (*mem_image->__vt->ProcessMem)(mem_image,&attach_system->_DataStart,0x3e0);
+
+		//DataMarker _DataStart @0x6f0
 		in.getInt(); //0
 		in.position(in.position() + 12); //skip AA padding
-		in.getInt(); //0
-		in.position(in.position() + 76); //skip AA padding
-		carname = Utils.readString(in);
-		in.position(in.position()+32-carname.length()-1);
-		in.getInt(); //000101AA
-		in.getInt(); //0
-		in.getInt(); //8988883C
-		in.getInt(); //0
-		in.position(in.position()+212);
-		in.position(in.position() + 16); //skip AA padding
-		var hash0_1 = in.getInt(); //??
-		var count0_1 = in.getInt(); //62, 58 on traffic
-		count0_1 = in.getInt(); //62, 58 on traffic
-		in.getInt(); //01AAAAAA
-		in.getInt(); //0
-		in.position(in.position()+600); //FEFFFFFF padding
-//		while(in.getInt()==0xFEFFFFFF);
-//		in.position(in.position()-4);
-		
+
+		//DataMarker _StateStart
 		in.getInt(); //0
 		in.position(in.position() + 12); //skip AA padding
+		
+		//bMatrix4 mMainBodyTransform
+		in.position(in.position() + 64); //skip AA padding
+		
+		var lastPos = in.position();
+		m_CarName = Utils.readString(in);
+		Hash.findVLT(m_CarName);
+		if (DEBUG) System.out.println("DAMAGE: "+m_CarName);
+		in.position(lastPos + 32);
+		
+//		var mUpdated = 
+				in.get(); //mUpdated = 0
+//		var mLoaded = 
+				in.get();  //mLoaded = 1
+//		var mEnabled = 
+				in.get(); //mEnabled = 1
+//		var mDisableDamageUnunsed = 
+				in.get(); //0xAA
+		in.getFloat(); //mTime = 0
+		in.getFloat(); //mDeltaTime = 8988883C / 0.0166666675359011
+		in.getFloat(); //mOldDamageLevel = 0
+		
+//		lastPos = in.position();
+		in.getFloat(); //mDamageLevel = 0
+		for (int i=0; i<25; i++) in.getFloat(); //mMorphTargetWeights
+		for (int i=0; i<25; i++) in.getFloat(); //mMorphTargetDamageLevels
+		in.getInt(); //mCollisionIndex
+		
+		//DataMarker _StateEnd
+		in.getInt(); //0 
+//		in.position(lastPos + 212);
+//		lastPos = in.position();
+		in.position(in.position() + 12); //skip AA padding
+		
+		in.getInt(); //mIDUnused = 0xAAAAAAAA
+		
+//		in.position(lastPos + 16); //skip AA padding
+		
+		
+		//CGrowableArray<AttachTParam> m_AttachTParams
+		m_AttachTParams = new CGrowableArray<>(in); //62
+		
+		
+		in.getInt(); //mAttachTParamsNum = 0
+		in.position(in.position()+600); //mPartMap = int[150], FEFFFFFF padding
+		
+		//POSITION 992/0x3e0 (+20/0x14 header = 1012/3F4 total)
+		//END OF (*mem_image->__vt->ProcessMem)(mem_image,&attach_system->_DataStart,0x3e0);
+		
+		
+		//START OF (*mem_image->__vt->ProcessMem)(mem_image,&(attach_system->__inherit_0)._DataStart,0x69c);
+		
+		//DataMarker _DataStart @0x4
 		in.getInt(); //0
 		in.position(in.position() + 12); //skip AA padding
+		
+		//DataMarker _StateStart
 		in.getInt(); //0
-		in.getInt(); //000000AA
-		in.position(in.position() + 24); //skip 00 padding
 		in.position(in.position() + 12); //skip AA padding
 		
+		in.getFloat(); //m_GlobalTime = 0
+		in.get(); //m_Paused = 0
+		in.get(); //m_ZAxisUp = 0
+		in.get(); //m_NeedPostMorph = 0
+		in.get(); //AA pad
+		//in.getInt(); //000000AA
+//		lastPos = in.position();
+		in.getInt(); //m_NextAllowableRollSocketBreakTimer = 0
 		
-		//hashed stuff + floats, varies in length (1732 on several 2door racer cars, 
-		// 1740 on copmidsize, 1748 on evo x, 1680 on trafsml)
-		// offset in file 1088, offset in block 1080
-		//64 bytes of stuff, variable count of floats one after another
+		in.get(); //m_PartDetachOccurred
+		in.get(); //m_HoodBlownDetach
+		in.get(); //m_DebugUsedBreakLatches
+		in.get(); //m_DebugUsedBreakAllParts
 		
-		/*
-		 * EVO X
-		 * hashed stuff header
-		 * D02DA903 21000000 21000000 01AAAAAA 	?,33,33,?	min=parts count +3 ?
-		 * E09CA303 21000000 40000000 01AAAAAA 	?,33,64,?
-		 * E0A8A303 22000000 40000000 01AAAAAA 	?,34,64,?
-		 * 60909903 30758E00 80A79703 70549703
-		 * number of floats : 374 or 375 (ends with 0x00000000) 374/11=34
-		 * second hashed stuff header
-		 * D05A7F00 52000000 80000000 01AAAAAA 	82,128
-		 * B0817F00 03000000 10000000 01AAAAAA 	3,16
-		 * B0367F00 1F000000 20000000 01AAAAAA 	31,32
-		 * F0EB9703 50529703 30349703 70309703
-		 * hashed shit -> PARTS ?
-		 * 90F69303 908E8E00 30758E00 10738E00 
-		 * 50E78D00 30608D00 703F8D00 50338D00 
-		 * 60259A03 20179A03 000C9A03 E0009A03 
-		 * C0F59903 A0EA9903 A0DE9903 40D69903 
-		 * 00C89903 E0BC9903 C0B19903 A0A69903 
-		 * 809B9903 60909903 C0889903 407D9903 
-		 * 006F9903 E0639903 C0589903 A04D9903 
-		 * 00AAA303 C0A6A303
-		 * 
-		 * 
-		 * M3 E92
-		 * hashed stuff header
-		 * E0DD9A03 1D000000 1D000000 01AAAAAA 	29,29	min=parts count +3 ?
-		 * 50159103 1D000000 20000000 01AAAAAA 	29,32
-		 * 20F89303 1E000000 20000000 01AAAAAA 	30,32
-		 * 50D68D03 10299203 D0F08F03 C09D8F03
-		 * number of floats : 374 or 375 (ends with 0x00000000) 374/11=34
-		 * second hashed stuff header
-		 * D05A7F00 52000000 80000000 01AAAAAA	82,128
-		 * B0817F00 03000000 10000000 01AAAAAA 	3,16
-		 * B0367F00 1F000000 20000000 01AAAAAA 	31,32
-		 * 40359003 A09B8F03 607E8F03 506C9203
-		 * hashed shit
-		 * 705C9203 F04A9203 903A9203 10299203 
-		 * 30259203 B0889103 10679103 30619103 
-		 * 10549103 F0489103 D03D9103 B0329103 
-		 * 90279103 701C9103 70109103 10089103 
-		 * D0F99003 80798F03 40678F03 50D68D03 
-		 * E0418C03 907A7F00 800A9403 C0019403 
-		 * C0299903 60239903
-		 * 
-		 * 
-		 * TRFSML
-		 * hashed stuff header
-		 * 3020A103 10000000 10000000 01AAAAAA 	16,16	min=parts count +3 ?
-		 * C0129903 10000000 10000000 01AAAAAA 	16,16
-		 * B0B89803 10000000 10000000 01AAAAAA 	16,16
-		 * 60B38D00 40838E00 20139903 10C09803
-		 * number of floats : 374 or 375 (ends with 0x00000000) 374/11=34
-		 * second hashed stuff header
-		 * 405C7F00 4F000000 80000000 01AAAAAA 	79,128
-		 * B0817F00 02000000 10000000 01AAAAAA 	2,16
-		 * 20387F00 1D000000 20000000 01AAAAAA 	29,32
-		 * 90579903 F0BD9803 40299703 60A38E00
-		 * hashed shit
-		 * 40838E00 20818E00 60E88D00 80E28D00 
-		 * E0D98D00 60D08D00 E0C68D00 60BD8D00 
-		 * 60B38D00 A0A88D00 E09D8D00 E0739E03 
-		 * 60909D03
-		 * 
-		 * 
-		 * COPMID
-		 * hashed stuff header
-		 * 0089A003 1F000000 1F000000 01AAAAAA 	31,31	min=parts count +3 ?
-		 * C08D8E03 1F000000 20000000 01AAAAAA 	31,32
-		 * 10779703 20000000 20000000 01AAAAAA 	32,32
-		 * 50988D00 40629103 509C9503 40499503
-		 * number of floats : 374 or 375 (ends with 0x00000000) 374/11=34
-		 * second hashed stuff header
-		 * D05A7F00 52000000 80000000 01AAAAAA 	82,128
-		 * B0817F00 03000000 10000000 01AAAAAA 	3,16
-		 * B0367F00 1F000000 20000000 01AAAAAA 	31,32
-		 * C0E09503 20479503 A0359503 80319503
-		 * hashed shit
-		 * 20D19403 00C59403 80B39403 A0A49403 
-		 * 60879403 90F39203 20719103 40629103 
-		 * D0DD8F03 20478E03 30358E00 502F8E00 
-		 * D0DB8D00 50D28D00 D0C88D00 50BF8D00 
-		 * D0B58D00 50AC8D00 D0A28D00 50988D00 
-		 * 908D8D00 50828D00 50788D00 D06D8D00 
-		 * 50638D00 D0588D00 80A8A303 409DA303
-		 * 
-		 */
-		
-		
+		in.getFloat(); //bVector3Packed mCarVelocity
+		in.getFloat(); //bVector3Packed mCarVelocity
+		in.getFloat(); //bVector3Packed mCarVelocity
+
+		//DataMarker _StateEnd
+		in.getInt(); //0
+//		in.position(lastPos + 24); //skip 00 padding
+		in.position(in.position() + 12); //skip AA padding
 		
 
-		System.out.println("first hashed stuff header at "+(in.position()));
-		// FIRST HASHED STUFF HEADER
-		var hash1_1 = in.getInt();
-		// m3e92/evo x/trafsml sample values
-		var count1_1_0_hashes1_0 = in.getInt(); //29	33	16
-		var count1_1_1 = in.getInt(); //29	33	16
-		in.getInt(); //01AAAAAA
+		//CGrowableArray<AttachBody *> mActiveBodies
+		m_ActiveBodies = new CGrowableArray<>(in); //33
+		//CGrowableArray<AttachBody *> mBodies
+		m_Bodies = new CGrowableArray<>(in); //33
+		//CGrowableArray<AttachSockets *> mSockets
+		m_Sockets = new CGrowableArray<>(in); //34
 		
-		var hash1_2 = in.getInt();
-		var count1_2_0 = in.getInt(); //29	33	16
-		var count1_2_1 = in.getInt(); //32	64	16
-		in.getInt(); //01AAAAAA
+		in.getInt(); //AttachBody* m_MainBody, gibberish pointer most likely 
+		in.getInt(); //AttachBody* m_MainBodyFFD
+		in.getInt(); //AttachCollisionGeomBB* m_CollisionGeomBB
+		in.getInt(); //CCollisionEnvironment* m_CollisionEnv
 		
-		var hash1_3 = in.getInt();
-		var count1_3_0_hashes1_1 = in.getInt(); //30	34	16
-		var count1_3_1 = in.getInt(); //32	64	16
-		in.getInt(); //01AAAAAA
-		
-		var hash1_4_1 = in.getInt();
-		var hash1_4_2 = in.getInt();
-		var hash1_4_3 = in.getInt();
-		var hash1_4_4 = in.getInt();
-		
-		floats1_0 = new float[375]; //=125*3
-		for (int i=0;i<375;i++) floats1_0[i] = in.getFloat();
+		//AttachCollisionPlane[25] m_CollisionMorphPlanes -> structure unknown
+		//m_CollisionMorphPlanes = new float[375]; //=125*3
+//				for (int i=0;i<375;i++) m_CollisionMorphPlanes[i] = in.getFloat();
+		m_CollisionMorphPlanes = new AttachCollisionPlane[25];
+		for (int i=0; i<25; i++) m_CollisionMorphPlanes[i] = new AttachCollisionPlane(in);
 //		in.getInt(); //0
 
-		System.out.println("second hashed stuff header at "+(in.position()));
+		
+//		System.out.println("second hashed stuff header at "+(in.position()));
 		// SECOND HASHED STUFF HEADER ==> MPOINTS ?
-		var hash1_5 = in.getInt();
-		var count1_5_0_hashesTable = in.getInt(); 
-		var count1_5_1 = in.getInt(); 
-		in.getInt(); //01AAAAAA
-		
-		var hash1_6 = in.getInt();
-		var count1_6_0_damageBodiesCount = in.getInt(); 
-		var count1_6_1 = in.getInt(); 
-		in.getInt(); //01AAAAAA
-		
-		var hash1_7 = in.getInt();
-		var count1_7_0_markersCount = in.getInt(); 
-		var count1_7_1 = in.getInt(); 
-		in.getInt(); //01AAAAAA
-		
-		var hash1_8_1 = in.getInt();
-		var hash1_8_2 = in.getInt();
-		var hash1_8_3 = in.getInt();
-		var hash1_8_4 = in.getInt();
-		
-		int[] hashes1_0 = new int[count1_1_0_hashes1_0  - 3];
-		for (int i=0;i<count1_1_0_hashes1_0-3;i++) hashes1_0[i]=in.getInt();
-		
-		
-		//end of this shit
-		//skip long AAAAAAAA padding
-		/* padding length and end address
-		 * EVO X 4596	up to 7432
-		 * M3 E92 4580	up to 7400
-		 * COPMID 4588	up to 7416
-		 * TRFSML 4240	up to 7008
-		 */
-		while(in.getInt()==0xAAAAAAAA);
-		in.position(in.position()-4);
-		
-		//more goofy ahh hashes
-		int[] hashes1_1 = new int[count1_3_0_hashes1_1];
-		for (int i=0;i<count1_3_0_hashes1_1;i++) hashes1_1[i]=in.getInt();
-		//alignment maybe, found on the copmid
-		while(in.getInt()==0x0C0C0C0C);
-		in.position(in.position()-4);
-		//a float array that's always -.5; -.5; -.5; .5; .5; .5
-		float[] floats1_1 = new float[6];
-		for (int i=0;i<6;i++) floats1_1[i] = in.getFloat();
-		//alignment maybe
-		while(in.getInt()==0x0C0C0C0C);
-		in.position(in.position()-4);
-		
-		// more AAAAAAAA padding
-		while(in.getInt()==0xAAAAAAAA);
-		in.position(in.position()-4);
-		
-		
-		// some hashed data
-		/*
-		 * EVO X
-		 * 1021A903 0A000000 10000000 01AAAAAA 00000000 	10,16
-		 * B022A903 0A000000 10000000 01AAAAAA 00000000
-		 * M3 E92
-		 * 20D19A03 0A000000 10000000 01AAAAAA 00000000 
-		 * C0D29A03 0A000000 10000000 01AAAAAA 00000000
-		 * TRFSML
-		 * 7013A103 0A000000 10000000 01AAAAAA 00000000 
-		 * 1015A103 0A000000 10000000 01AAAAAA 00000000
-		 * COPMID
-		 * F016A403 0A000000 10000000 01AAAAAA 00000000 
-		 * 9018A403 0A000000 10000000 01AAAAAA 00000000
-		 */
+		//AttachPartInfoDB mPartDB
+		//		CGrowableArray<AttachPartInfo> m_PartInfos
+		m_PartInfos = new CGrowableArray<>(in); //82
+		//		CGrowableArray<MaterialFile *> m_MaterialFiles
+		m_MaterialFiles = new CGrowableArray<>(in); //3
+		//		CGrowableArray<AttachMarkerInfo> m_MarkerInfos
+		m_MarkerInfos = new CGrowableArray<>(in); //31
+		//AttachPartInfoDB mPartDB END
 
-		var hash2_1 = in.getInt();
-		in.getInt(); //0A000000	10
-		in.getInt(); //10000000	16
-		in.getInt(); //01AAAAAA
-		in.getInt(); //00000000
-		var hash2_2 = in.getInt();
-		in.getInt(); //0A000000
-		in.getInt(); //10000000
-		in.getInt(); //01AAAAAA
-		in.getInt(); //00000000
+		in.getInt(); //AttachReplay * m_Replay
+		
+		//POSITION 1692/0x69C (= 2704/0xA90 total)
+		//END OF (*mem_image->__vt->ProcessMem)(mem_image,&(attach_system->__inherit_0)._DataStart,0x69c);
+		
+		if (in.position() != m_HeaderSize) System.err.println("MemImage Error: Reader at %d, expected %d".formatted(in.position(), m_HeaderSize));
+		
+		var pointers = new HashMap<Integer,Object>();
+		
+		//bVar13 = (*mem_image->__vt->StartData)(mem_image);
 		
 		
-		//normally there's only one padding here
-		while(in.getInt()==0xAAAAAAAA);
-		in.position(in.position()-4);
+		//lol this is like havok but shittier
+		//next steps
+		m_Bodies.readPointers(in); //populated
+		m_ActiveBodies.readPointers(in); //AAAAAAAA
+		m_AttachTParams.read(in, () -> new AttachTParam(in)); //AAAAAAAA
+		m_Sockets.readPointers(in); //populated
 		
+		Utils.skipAlignment(in, 0x10);
+//		//0x10 alignment
+//		while(in.getInt()==0x0C0C0C0C);
+//		in.position(in.position()-4);
+
+		m_CollisionGeomBB = new AttachCollisionGeomBB(in);
+				
+		Utils.skipAlignment(in, 0x10);
+//		//0x10 alignment
+//		while(in.getInt()==0x0C0C0C0C);
+//		in.position(in.position()-4);
 		
-		System.out.println("damage parts table at "+(in.position())+", expected length "+(count1_5_0_hashesTable+1));
-		//hashes table with 20-byte entries
-		//usually 83 entries, trafsml 80 entries
-		//4 data hashes and some ID
-		//first entry might not be part of the table because the declared length is -1
-		hashesTable = new int[count1_5_0_hashesTable+1][5];
-		for (int i=0;i<count1_5_0_hashesTable+1;i++) {
-			hashesTable[i][0] = in.getInt(); //part hash
-			hashesTable[i][1] = in.getInt(); //attachment (CAR,BUMPER_FRONT,etc) or marker (for flares)
-			hashesTable[i][2] = in.getInt();
-			hashesTable[i][3] = in.getInt();
-			hashesTable[i][4] = in.getInt(); //ID for type ? 0 marker, ?
-			
-			// possible IDs
-			// 10827F00 -> most detachable panels, bumpers, doors, hood, trunk -> SkinnedBody ?
-			// 40807F00 -> mirrors, spoiler, ?	-> RigidBody ?
-			// 307C7F00 -> rigidly attached ?	-> RigidChassis ?
-			
-			//sample parts
-			// 484F4F44 484F4F44 484F4F44 D0931820 10827F00
-			// HOOD		HOOD		HOOD	?
-			// 43484153 43415220 00000000 00000000 307C7F00
-			// CHASSIS	CAR
-			
-			//sample flare 00000000 E1114CFD 00000000 00000000 00000000
-			//						MARKER_HEADLIGHT_LEFT
-		}
+		m_CollisionEnv = new CollisionEnvironment(in);
+		m_Replay = new AttachReplay(in);
 		
+//		System.out.println("damage parts table at "+(in.position()));
+		if (DEBUG) System.out.println("Part Infos at %d".formatted(in.position()));
+		m_PartInfos.read(in, () -> new AttachPartInfo(in));
+		if (DEBUG) for (var m : m_PartInfos) System.out.println(Hash.getVLT(m.m_Name) + " (attach to "+Hash.getVLT(m.m_AttachTo)+", collision name=" + Hash.getVLT(m.m_Collision)+")");
+
 		
 		//then markers and actual data for shit i guess
 		/*
@@ -308,60 +248,94 @@ public class Damage implements Block {
 		 * TRFSML : 29 markers 2 populated attachments (no HEADLIGHTHAL)
 		 * COPMID : 31 markers 2 populated attachments
 		 */
-
 		
-		int hash3_0 = in.getInt(); //10827F00
-		int hash3_1 = in.getInt(); //40807F00
-		int hash3_2 = in.getInt(); //TODO may not be present ! (TRFSML)
-		markers = new DamageMarker[count1_7_0_markersCount];
-		for (int i=0;i<count1_7_0_markersCount;i++) {
-			//new marker damage entry: marker + attachment
-			markers[i] = new DamageMarker(in);
+		m_MaterialFiles.readPointers(in);
+
+		if (DEBUG) System.out.println("Marker Infos at %d".formatted(in.position()));
+		m_MarkerInfos.read(in, () -> new AttachMarkerInfo(in));
+		if (DEBUG) for (var m : m_MarkerInfos) System.out.println(Hash.getVLT(m.m_HashName) + " (slot id=" + m.m_SlotID + ", attach to "+Hash.getVLT(m.m_AttachTo)+")");
+
+		if (DEBUG) System.out.println("Material Files at %d".formatted(in.position()));
+		m_MaterialFiles.alignRead(in, () -> new MaterialFile(in, pointers));
+		if (DEBUG) for (var m : m_MaterialFiles) System.out.println(m.m_Name);
+		Utils.skipAlignment(in, 0x10);
+//		//alignment
+//		while(in.getInt()==0x0C0C0C0C);
+//		in.position(in.position()-4);
+
+		if (DEBUG) System.out.println("Bodies at %d".formatted(in.position()));
+		m_Bodies.read(in, () -> new AttachBody(in, pointers));
+		if (DEBUG) for (var m : m_Bodies) System.out.println(Hash.getVLT(m.m_Name));
+
+		Utils.skipAlignment(in, 0x10);
+//		//alignment
+//		while(in.getInt()==0x0C0C0C0C);
+//		in.position(in.position()-4);
+
+		if (DEBUG) System.out.println("Sockets at %d".formatted(in.position()));
+		m_Sockets.read(in, () -> new AttachSocket(in, pointers));
+		if (DEBUG) for (var m : m_Sockets) System.out.println(Hash.getVLT(m.m_Name) + " (parent=" +Hash.getVLT(m.m_ParentName) + ", child="+Hash.getVLT(m.m_ChildName)+")");
+
+		if (DEBUG) System.out.println("Bodies data at %d".formatted(in.position()));
+		for (var b : m_Bodies) {
+			if (DEBUG) System.out.println("Body %s data at %d".formatted(Hash.getVLT(b.m_Name), in.position()));
+			in.position(in.position() + (b.m_ParentSocketsNum << 2)); //skip pointers read; << to fix signed/unsigned issues
+			in.position(in.position() + (b.m_ChildrenNum << 2)); //skip pointers read
+			in.position(in.position() + (b.m_SocketsNum << 2)); //skip pointers read
+			b.m_MorphParticleBBMin.read(in, () -> new Vector3(in));
+			b.m_MorphParticleBBMax.read(in, () -> new Vector3(in));
+			b.m_MorphTargets.readPointers(in);
+			if (b.m_MassSpring_ptr != 0) {
+				var s = new CMassSpring(in, pointers);
+				b.m_MassSpring = s;
+				if (DEBUG) System.out.println("\tMass Spring at %d".formatted(in.position()));
+
+				s.m_CurrentSys = new ArrayList<>();
+				for (int i=0; i<s.m_ParticleCnt; i++) s.m_CurrentSys.add(new tParticle(in));
+				s.m_ParticleSysReset = new ArrayList<>();
+				for (int i=0; i<s.m_ParticleCnt; i++) s.m_ParticleSysReset.add(new tParticle(in));
+
+				s.m_Spring = new ArrayList<>();
+				for (int i=0; i<s.m_SpringCnt; i++) s.m_Spring.add(new tSpring(in));
+				s.m_SpringReset = new ArrayList<>();
+				for (int i=0; i<s.m_SpringCnt; i++) s.m_SpringReset.add(new tSpring(in));
+
+				s.m_AngleSpring = new ArrayList<>();
+				for (int i=0; i<s.m_AngleSpringCnt; i++) s.m_AngleSpring.add(new tAngleSpring(in));
+				s.m_AngleSpringReset = new ArrayList<>();
+				for (int i=0; i<s.m_AngleSpringCnt; i++) s.m_AngleSpringReset.add(new tAngleSpring(in));	
+			}
+			if (DEBUG) System.out.println("\tMorph targets at %d".formatted(in.position()));
+//			for (int i=0; i< b.m_MorphTargets.m_nSize; i++) {
+			while(true) {
+				if (Hash.getVLT(in.getInt(in.position()), null) == null || in.getInt(in.position()) == 0) break; //FIXME why do i need this workaround ??? it cannot work properly everytime...
+				var mt = b.new AttachMorphTarget(in);
+				b.m_MorphTargets.add(mt);
+				if (DEBUG) System.out.println("\t- "+Hash.getVLT(mt.m_Name));
+				mt.m_MorphDeltas = new ArrayList<>();
+				for (int j=0; j < Byte.toUnsignedInt(mt.m_ParticleNum); j++) mt.m_MorphDeltas.add(new Vector3(in));
+			}
+			if (b.m_MeshSkin_ptr != 0) {
+				if (DEBUG) System.out.println("\tMesh skin at %d".formatted(in.position()));
+				var ms = new eMeshSkin(in, pointers);
+				b.m_MeshSkin = ms;
+				//TODO
+				if (DEBUG) System.out.println("\tMesh skin faces at %d".formatted(in.position()));
+//				in.position(in.position() + ms.m_NumFaces*4);
+				ms.m_Faces = new ArrayList<>();
+				for (int i=0; i<ms.m_NumFaces; i++) ms.m_Faces.add(ms.new eMeshSkinControlFace(in));
+				Utils.skipAlignment(in, 0x10);
+//				in.position(in.position() + (ms.m_NumFaces << 6));
+				ms.m_SkinInversePoseMatrixPallete = new ArrayList<>();
+				for (int i=0; i<ms.m_NumFaces; i++) ms.m_SkinInversePoseMatrixPallete.add(new Matrix4(in));
+				Utils.skipAlignment(in, 0x10);
+				in.position(in.position() + (ms.m_NumFaces << 6)); //OK, m_SkinMatrixPallete is empty (Matrix4, unallocated)
+				Utils.skipAlignment(in, 0x10);
+				in.position(in.position() + (ms.m_NumFaces << 4)); //OK, m_DamageAmountsPallete is empty (Vector4, xyz unallocated, w 0)
+			}
 		}
-
-		//alignment maybe
-		while(in.getInt()==0x0C0C0C0C);
-		in.position(in.position()-4);
-		
-		
-		//damage bodies definitions
-		//SkinnedBody, RigidBody, SkinnedChassis in any order
-		bodies = new DamageBody[count1_6_0_damageBodiesCount];
-		for (int i=0;i<count1_6_0_damageBodiesCount;i++) {
-			//new marker damage entry: marker + attachment
-			bodies[i] = new DamageBody(in);
-
-			while(in.getInt()==0x0C0C0C0C);
-			in.position(in.position()-4);
-		}
-
-		
-		//each of the first data block is length 512
-		//31 (?) such data blocks for parts on evo x (19392-35263)
-		//and 2 more (MARKER_LP_R and smth) 35264-36287
-		//-> 33 in total
-		//16 such data blocks total on the trfsml
-		//these data blocks always start with 0x00000000 AAAAAAAA AAAAAAAA AAAAAAAA
-
-		var blocks1 = new Block1[count1_1_0_hashes1_0];
-		for (int i=0;i<count1_1_0_hashes1_0;i++) {
-			blocks1[i] = new Block1(in);
-		}
-		
-		//now we get to the interesting stuff
-		
-		//think to unhash stuff like latches because there's some coming up later
-		
-		//second type of data block starting from 36288 length 1056 ?
-		//blocks start with a unique id and contain a lot of floats
-		//34 such blocks, from 36288 to 72191 (evo x)
-		
-		//maybe hinges or relations or smth (has two hashes eg CAR / DOOR_LEFT)
-		
-		var blocks2 = new Block2[count1_3_0_hashes1_1];
-		for (int i=0;i<count1_3_0_hashes1_1;i++) {
-			blocks2[i] = new Block2(in);
-		}
+		m_CollisionEnv.m_Spheres.read(in, () -> m_CollisionEnv.new tSphere(in));
+		m_CollisionEnv.m_Boxes.read(in, () -> m_CollisionEnv.new tBox(in));
 		
 		
 		//large spot of 0x00000000 afterwards
@@ -376,11 +350,97 @@ public class Damage implements Block {
 		//etc
 		//damage definition for the whole ass car in 125776 or 125784
 		
-		//footer data from either 257232 (?) or 261696
+		//TODO
+		//FIXME
+		//REFERENCE POINTERS STILL NEEDED!
+		//SOME REFERENCES AT IMPORT, ALL AT EXPORT
 		
-		while (in.position() < blockStart+blockLength-4) {
-			in.getInt();
+		if (in.position() != m_HeaderSize + m_DataSize) System.err.println("MemImage Error: Reader at %d, expected %d".formatted(in.position(), m_HeaderSize + m_DataSize));
+
+		if (DEBUG) System.out.println("References at "+in.position());
+		m_MainBody = (AttachBody) getPointer(in, m_HeaderSize, pointers);
+		m_MainBodyFFD = (AttachBody) getPointer(in, m_HeaderSize, pointers);
+		in.position(in.position()+4); //m_Bodies pData
+		in.position(in.position()+4*m_Bodies.m_nSize); //m_Bodies array data (pointers)
+
+		in.position(in.position()+4); //m_ActiveBodies pData
+		in.position(in.position()+4*m_ActiveBodies.m_nSize); //m_ActiveBodies array data (pointers)
+		
+		in.position(in.position()+4); //m_AttachTParams pData
+
+		in.position(in.position()+4); //m_Sockets pData
+		in.position(in.position()+4*m_Sockets.m_nSize); //m_Sockets array data (pointers)
+
+		in.position(in.position()+4); //m_CollisionGeomBB
+
+		in.position(in.position()+4); //m_CollisionEnv
+		in.position(in.position()+4); //m_Replay
+
+		//mPartDB
+		in.position(in.position()+4); //m_PartInfos
+		in.position(in.position()+4); //m_MaterialFiles pData
+		in.position(in.position()+4*m_MaterialFiles.m_nSize); //m_MaterialFiles array data (pointers)
+		in.position(in.position()+4); //m_MarkerInfos pData
+		
+		for (var i : m_PartInfos) {
+			if (DEBUG) System.out.println("Resolving pointers on part %s".formatted(Hash.getVLT(i.m_Name)));
+			i.m_MaterialFile = (MaterialFile) getPointer(in, m_HeaderSize, pointers); 
+			//TODO allow stuff like this to be managed properly in the editor (assign material from a combo box or smth)
 		}
+		
+//		try {
+		for (var b : m_Bodies) {
+			if (DEBUG) System.out.println("Resolving pointers on body %s".formatted(Hash.getVLT(b.m_Name)));
+			b.resolvePointers(in, m_HeaderSize, pointers, this);
+		}
+		
+		for (var s : m_Sockets) {
+			s.m_Child.m_Body = (AttachBody) getPointer(in, m_HeaderSize, pointers);
+			s.m_Parent.m_Body = (AttachBody) getPointer(in, m_HeaderSize, pointers);
+			s.m_BreakInsteadSocket = (AttachSocket) getPointer(in, m_HeaderSize, pointers);
+			s.m_DamageTargetSocket = new AttachSocket[3];
+			s.m_DamageTargetSocket[0] = (AttachSocket) getPointer(in, m_HeaderSize, pointers); //wtf
+			s.m_DamageTargetSocket[0] = (AttachSocket) getPointer(in, m_HeaderSize, pointers);
+			s.m_DamageTargetSocket[1] = (AttachSocket) getPointer(in, m_HeaderSize, pointers);
+			s.m_DamageTargetSocket[2] = (AttachSocket) getPointer(in, m_HeaderSize, pointers);
+			s.m_BreakAfterSocket = new AttachSocket[3];
+			s.m_BreakAfterSocket[0] = (AttachSocket) getPointer(in, m_HeaderSize, pointers); //wtf
+			s.m_BreakAfterSocket[0] = (AttachSocket) getPointer(in, m_HeaderSize, pointers);
+			s.m_BreakAfterSocket[1] = (AttachSocket) getPointer(in, m_HeaderSize, pointers);
+			s.m_LinkDamageLevelSocket = (AttachSocket) getPointer(in, m_HeaderSize, pointers);	
+		}
+
+		
+//		in.position(in.position()+4); //array ptr
+		getPointer(in, m_HeaderSize, pointers);
+		in.position(in.position()+4*m_CollisionEnv.m_Spheres.m_nSize); //array data (pointers)
+		
+//		in.position(in.position()+4); //array ptr
+		getPointer(in, m_HeaderSize, pointers);
+		in.position(in.position()+4*m_CollisionEnv.m_Boxes.m_nSize); //array data (pointers)
+
+		if (in.position() != m_TotalSize) System.err.println("MemImage Error: Reader at %d, expected %d".formatted(in.position(), m_TotalSize));
+
+		
+//		} catch (Exception e) {
+//			e.printStackTrace();
+//		}
+		
+		
+		in.position(blockStart+blockLength);
+	}
+
+	public static Object getPointer(ByteBuffer in, int m_HeaderSize, HashMap<Integer, Object> pointers) {
+		return getPointer(in.getInt(), m_HeaderSize, pointers);
+	}
+	public static Object getPointer(int val, int m_HeaderSize, HashMap<Integer, Object> pointers) {
+		if (val == 0) {
+//			System.out.println("Getting pointer: nullptr");
+			return null;
+		}
+		var obj = pointers.get(m_HeaderSize+val-1);
+//		System.out.println("Getting pointer for "+(m_HeaderSize+val-1)+": "+(obj == null ? null : obj));
+		return obj;
 	}
 	
 	@Override
@@ -389,379 +449,126 @@ public class Damage implements Block {
 		return null;
 	}
 
-}
-
-class DamageMarker{
-
-	String name;
-	int childhash0;
-	int childAttachmentPart; //vlt hash eg BUMPER_REAR, TRUNK, CAR
-	int childhash2;
-	String childname;
-
-	int int1 = -1;
-	int int2 = -1;
-	int int3 = -1;
-	int int4;
-	int int5 = -1;
 	
-	public DamageMarker(ByteBuffer in) {
-//		System.out.println("marker at "+(in.position()));
-		name = Utils.readString(in);
-		//skip padding for string (length 128 with string)
-		while(in.get()==(byte)0xCC);
-		in.position(in.position()-1);
-
-		childhash0 = in.getInt();
-		childAttachmentPart = in.getInt(); //vlt hash eg BUMPER_REAR, TRUNK, CAR
-		childhash2 = in.getInt();
-		childname = Utils.readString(in);
-		//skip padding for string (length 128 with string)
-		while(in.get()==(byte)0xCC);
-		in.position(in.position()-1);
-
-		int1 = in.getInt(); //-1
-		int2 = in.getInt();	//-1
-		int3 = in.getInt();	//-1 if light else a number eg 29
-		int4 = in.getInt();	//varies, always used
-		int5 = in.getInt();	//-1 if light else a number eg 30
-		
-	}
-}
-
-class DamageBody{
-
-	String name;
-
-	public DamageBody(ByteBuffer in) {
-		name = Utils.readString(in);
-		//skip padding for string (length 128 with string)
-		while(in.get()==0xAA);
-		in.position(in.position()-1);
-		
-		in.getInt(); //00AAAAAA
-		in.getFloat(); //0.01	0AD7233C
-		in.getFloat(); //2.0	00000040
-		in.getInt(); //5
-
-		in.getInt(); //0
-		in.getFloat(); //-9.80
-		in.getInt(); //0
-		in.getFloat(); //0.01
-		
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getFloat(); //1.0
-		
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getInt(); //0
-		
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getFloat(); //5.0
-
-		in.getInt(); //0
-		in.getInt(); //1
-		in.getFloat(); //1.0
-		in.getInt(); //0
-
-		in.getInt(); //3
-		in.getFloat(); //0.001
-		in.getFloat(); //0.5
-		in.getInt(); //1
-
-		in.getFloat(); //50.0
-		in.getFloat(); //0.1
-		in.getFloat(); //1000.0
-		in.getFloat(); //1000.0
-		
-		in.getInt(); //1
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getFloat(); //1.0
-		
-		in.getInt(); //0
-		in.getFloat(); //1.0
-		in.getInt(); //0
-		in.getInt(); //0
-		
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getInt(); //0
-		
-		in.getInt(); //1
-		in.getInt(); //0
-		in.getFloat(); //0.2
-		in.getFloat(); //-1.0
-		
-		in.getFloat(); //1.0
-		in.getFloat(); //1.0
-		in.getInt(); //4
-		
-	}
-}
-
-class Block1{
-	
-	int flags;
-	int hash0_0, hash0_1, hash0_2, hash1_0, hash1_1, hash1_2;
-	int count0, count1, count2;
-	int partHash;
-	short short1,short2,short3,short4;
-	int intermInt;
-
-	float[][] matrix0 = new float[4][4]; //matrix 0, 1, 3 and 4 often the same or almost
-	float[][] matrix1 = new float[4][4];
-	float[][] matrix2 = new float[4][4];
-	float[][] matrix3 = new float[4][4];
-	float[][] matrix4 = new float[4][4];
-	
-	public Block1(ByteBuffer in) {
-		in.getInt(); //0
-		in.getInt(); //AAAAAAAA
-		in.getInt(); //AAAAAAAA
-		in.getInt(); //AAAAAAAA
-		
-		flags=in.getInt(); //flags ? 10130000 mostly / 10130800 / 10110800 / 10110100 marker
-		in.getShort(); //0
-		in.getShort(); //FFFF
-		in.getInt(); //0
-		in.getInt(); //0
-
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getInt(); //0
-
-		in.getInt(); //AAAAAAAA
-		in.getInt(); //AAAAAAAA
-		in.getInt(); //AAAAAAAA
-		in.getInt(); //AAAAAAAA
-
-		//matrix0 (often same, sometimes moved, filled with AAAAAAAA if marker)
-		matrix0[0][0]=in.getFloat(); //1.0
-		matrix0[0][1]=in.getFloat(); //0.0
-		matrix0[0][2]=in.getFloat(); //0.0
-		matrix0[0][3]=in.getFloat(); //0.0
-
-		matrix0[1][0]=in.getFloat(); //0.0
-		matrix0[1][1]=in.getFloat(); //1.0
-		matrix0[1][2]=in.getFloat(); //0.0
-		matrix0[1][3]=in.getFloat(); //0.0
-
-		matrix0[2][0]=in.getFloat(); //0.0
-		matrix0[2][1]=in.getFloat(); //0.0
-		matrix0[2][2]=in.getFloat(); //1.0
-		matrix0[2][3]=in.getFloat(); //0.0
-
-		matrix0[3][0]=in.getFloat(); //-0.0
-		matrix0[3][1]=in.getFloat(); //0.0
-		matrix0[3][2]=in.getFloat(); //0.0
-		matrix0[3][3]=in.getFloat(); //1.0
-
-		//matrix1 (often same, sometimes moved)
-		matrix1[0][0]=in.getFloat(); //1.0
-		matrix1[0][1]=in.getFloat(); //0.0
-		matrix1[0][2]=in.getFloat(); //0.0
-		matrix1[0][3]=in.getFloat(); //0.0
-
-		matrix1[1][0]=in.getFloat(); //0.0
-		matrix1[1][1]=in.getFloat(); //1.0
-		matrix1[1][2]=in.getFloat(); //0.0
-		matrix1[1][3]=in.getFloat(); //0.0
-
-		matrix1[2][0]=in.getFloat(); //0.0
-		matrix1[2][1]=in.getFloat(); //0.0
-		matrix1[2][2]=in.getFloat(); //1.0
-		matrix1[2][3]=in.getFloat(); //0.0
-
-		matrix1[3][0]=in.getFloat(); //-0.0
-		matrix1[3][1]=in.getFloat(); //0.0
-		matrix1[3][2]=in.getFloat(); //0.0
-		matrix1[3][3]=in.getFloat(); //1.0
-
-		hash0_0=in.getInt(); //hash0 SOMETIMES 0, incl if marker
-		count0=in.getInt(); //count0 SOMETIMES 0
-		count1=in.getInt(); //count1 (total?) SOMETIMES 0
-		in.getInt(); //01AAAAAA
-
-		hash0_1=in.getInt(); //hash1 -> hash0 and hash1 are very close to each other on the same part (car sometimes) SOMETIMES 0
-		count0=in.getInt(); //count0 SOMETIMES 0
-		count1=in.getInt(); //count1 (total? seems to go by steps 0x10 0x20 0x40, can have multiple in the same car, on first part, 0x20 for Evo and E92, 0x10 for MID and SML)
-		in.getInt(); //01AAAAAA
-
-		hash0_2=in.getInt(); //hash2
-		partHash=in.getInt(); //PART VLT HASH (eg HOOD, MARKER_LICENSE_PLATE_REAR)
-		short1=in.getShort(); //indices likely shared across parts, reminds of material binding in car models, first index 0xFFFF and others 0 for marker
-		short2=in.getShort(); //
-		short3=in.getShort(); //
-		short4=in.getShort(); //indices, sometimes 0xFFFF
-		
-		
-		//matrix2 (wack ass, not normalized or anything, always changes, filled with 0 if marker)
-		matrix2[0][0]=in.getFloat(); //1.0
-		matrix2[0][1]=in.getFloat(); //0.0
-		matrix2[0][2]=in.getFloat(); //0.0
-		matrix2[0][3]=in.getFloat(); //0.0
-
-		matrix2[1][0]=in.getFloat(); //0.0
-		matrix2[1][1]=in.getFloat(); //1.0
-		matrix2[1][2]=in.getFloat(); //0.0
-		matrix2[1][3]=in.getFloat(); //0.0
-
-		matrix2[2][0]=in.getFloat(); //0.0
-		matrix2[2][1]=in.getFloat(); //0.0
-		matrix2[2][2]=in.getFloat(); //1.0
-		matrix2[2][3]=in.getFloat(); //0.0
-
-		matrix2[3][0]=in.getFloat(); //-0.0
-		matrix2[3][1]=in.getFloat(); //0.0
-		matrix2[3][2]=in.getFloat(); //0.0
-		matrix2[3][3]=in.getFloat(); //1.0
-		
-
-		//matrix3 (often same)
-		matrix3[0][0]=in.getFloat(); //1.0
-		matrix3[0][1]=in.getFloat(); //0.0
-		matrix3[0][2]=in.getFloat(); //0.0
-		matrix3[0][3]=in.getFloat(); //0.0
-
-		matrix3[1][0]=in.getFloat(); //0.0
-		matrix3[1][1]=in.getFloat(); //1.0
-		matrix3[1][2]=in.getFloat(); //0.0
-		matrix3[1][3]=in.getFloat(); //0.0
-
-		matrix3[2][0]=in.getFloat(); //0.0
-		matrix3[2][1]=in.getFloat(); //0.0
-		matrix3[2][2]=in.getFloat(); //1.0
-		matrix3[2][3]=in.getFloat(); //0.0
-
-		matrix3[3][0]=in.getFloat(); //-0.0
-		matrix3[3][1]=in.getFloat(); //0.0
-		matrix3[3][2]=in.getFloat(); //0.0
-		matrix3[3][3]=in.getFloat(); //1.0
-
-		intermInt =in.getInt(); //000000FF, not always !
-		in.getInt(); //AAAAAAAA
-		in.getInt(); //AAAAAAAA
-		in.getInt(); //AAAAAAAA
-		
-
-		//matrix4 (often same, may have position if marker)
-		matrix4[0][0]=in.getFloat(); //1.0
-		matrix4[0][1]=in.getFloat(); //0.0
-		matrix4[0][2]=in.getFloat(); //0.0
-		matrix4[0][3]=in.getFloat(); //0.0
-
-		matrix4[1][0]=in.getFloat(); //0.0
-		matrix4[1][1]=in.getFloat(); //1.0
-		matrix4[1][2]=in.getFloat(); //0.0
-		matrix4[1][3]=in.getFloat(); //0.0
-
-		matrix4[2][0]=in.getFloat(); //0.0
-		matrix4[2][1]=in.getFloat(); //0.0
-		matrix4[2][2]=in.getFloat(); //1.0
-		matrix4[2][3]=in.getFloat(); //0.0
-
-		matrix4[3][0]=in.getFloat(); //0.0
-		matrix4[3][1]=in.getFloat(); //0.0
-		matrix4[3][2]=in.getFloat(); //0.0
-		matrix4[3][3]=in.getFloat(); //1.0
-
-		in.getInt(); //0, sometimes a hash, incl if marker
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getInt(); //0, sometimes a hash
-
-		in.getInt(); //0
-		in.getInt(); //0
-		in.getInt(); //0
-		hash1_0=in.getInt(); //hash
-
-		in.getInt(); //0
-		hash1_1=in.getInt(); //sometimes 0
-		hash1_2=in.getInt(); //sometimes 0
-		in.getInt(); //25 (0x19), sometimes 0, incl if marker
-
-		in.getInt(); //25 (0x19), sometimes 0
-		in.getInt(); //01AAAAAA
-		in.getInt(); //0
-		in.getInt(); //AAAAAAAA
-	}
-}
-
-class Block2{
-	
-	int hash0, parentHash, partHash;
-
-	float[][] matrix0_0 = new float[4][4]; //same matrix twice, usually
-	float[][] matrix0_1 = new float[4][4];
-	
-	float[][] floats = new float[36][3];
-	
-	public Block2(ByteBuffer in) {
-		hash0=in.getInt();//hash
-		parentHash=in.getInt();//parent part hash (often CAR)
-		partHash=in.getInt();//part hash
-		in.getInt();//AAAAAAAA
-
-		//goofy ahh matrix, changes a bit
-		matrix0_0[0][0] = in.getInt();//0 -> matrix seems to convert from one axis convention to the other (X Y Z becomes -Y -Z X or smth)
-		matrix0_0[0][1] = in.getInt();//0
-		matrix0_0[0][2] = in.getInt();//1
-		matrix0_0[0][3] = in.getInt();//0
-		
-		matrix0_0[1][0] = in.getInt();//-1
-		matrix0_0[1][1] = in.getInt();//0
-		matrix0_0[1][2] = in.getInt();//0
-		matrix0_0[1][3] = in.getInt();//0
-		
-		matrix0_0[2][0] = in.getInt();//0
-		matrix0_0[2][1] = in.getInt();//-1
-		matrix0_0[2][2] = in.getInt();//0
-		matrix0_0[2][3] = in.getInt();//0
-		
-		matrix0_0[3][0] = in.getInt();//non zero -> part origin/pivot ?
-		matrix0_0[3][1] = in.getInt();//non zero
-		matrix0_0[3][2] = in.getInt();//non zero
-		matrix0_0[3][3] = in.getInt();//1
-
-		
-		matrix0_1[0][0] = in.getInt();//0 -> matrix seems to convert from one axis convention to the other (X Y Z becomes -Y -Z X or smth)
-		matrix0_1[0][1] = in.getInt();//0
-		matrix0_1[0][2] = in.getInt();//1
-		matrix0_1[0][3] = in.getInt();//0
-	
-		matrix0_1[1][0] = in.getInt();//-1
-		matrix0_1[1][1] = in.getInt();//0
-		matrix0_1[1][2] = in.getInt();//0
-		matrix0_1[1][3] = in.getInt();//0
-		
-		matrix0_1[2][0] = in.getInt();//0
-		matrix0_1[2][1] = in.getInt();//-1
-		matrix0_1[2][2] = in.getInt();//0
-		matrix0_1[2][3] = in.getInt();//0
-		
-		matrix0_1[3][0] = in.getInt();//non zero -> part origin/pivot ?
-		matrix0_1[3][1] = in.getInt();//non zero
-		matrix0_1[3][2] = in.getInt();//non zero
-		matrix0_1[3][3] = in.getInt();//1
-		
-		in.position(in.position()+64); //skips AAAAAAAA padding
-		
-		for (int i=0;i<36;i++) {
-			floats[i][0]=in.getFloat(); //often 0
-			floats[i][1]=in.getFloat(); //often 0
-			floats[i][2]=in.getFloat(); //often 1000
+	public static class AttachCollisionGeomBB{
+		Vector3 m_BBMin, m_BBMax;
+		public AttachCollisionGeomBB(ByteBuffer in) {
+			//a float array that's always -.5; -.5; -.5; .5; .5; .5
+			m_BBMin = new Vector3(in);
+			m_BBMax = new Vector3(in);
+		}
+		public Vector3 getM_BBMin() {
+			return m_BBMin;
+		}
+		public void setM_BBMin(Vector3 m_BBMin) {
+			this.m_BBMin = m_BBMin;
+		}
+		public Vector3 getM_BBMax() {
+			return m_BBMax;
+		}
+		public void setM_BBMax(Vector3 m_BBMax) {
+			this.m_BBMax = m_BBMax;
 		}
 		
-		// TODO TO BE CONTINUED
-		
-		
 	}
+	
+	
+	public AttachCollisionPlane[] getM_CollisionMorphPlanes() {
+		return m_CollisionMorphPlanes;
+	}
+	public void setM_CollisionMorphPlanes(AttachCollisionPlane[] m_CollisionMorphPlanes) {
+		this.m_CollisionMorphPlanes = m_CollisionMorphPlanes;
+	}
+	public String getM_CarName() {
+		return m_CarName;
+	}
+	public void setM_CarName(String m_CarName) {
+		this.m_CarName = m_CarName;
+	}
+	public CGrowableArray<AttachTParam> getM_AttachTParams() {
+		return m_AttachTParams;
+	}
+	public void setM_AttachTParams(CGrowableArray<AttachTParam> m_AttachTParams) {
+		this.m_AttachTParams = m_AttachTParams;
+	}
+	public CGrowableArray<AttachBody> getM_ActiveBodies() {
+		return m_ActiveBodies;
+	}
+	public void setM_ActiveBodies(CGrowableArray<AttachBody> m_ActiveBodies) {
+		this.m_ActiveBodies = m_ActiveBodies;
+	}
+	public CGrowableArray<AttachBody> getM_Bodies() {
+		return m_Bodies;
+	}
+	public void setM_Bodies(CGrowableArray<AttachBody> m_Bodies) {
+		this.m_Bodies = m_Bodies;
+	}
+	public CGrowableArray<AttachSocket> getM_Sockets() {
+		return m_Sockets;
+	}
+	public void setM_Sockets(CGrowableArray<AttachSocket> m_Sockets) {
+		this.m_Sockets = m_Sockets;
+	}
+	public CGrowableArray<AttachPartInfo> getM_PartInfos() {
+		return m_PartInfos;
+	}
+	public void setM_PartInfos(CGrowableArray<AttachPartInfo> m_PartInfos) {
+		this.m_PartInfos = m_PartInfos;
+	}
+	public CGrowableArray<MaterialFile> getM_MaterialFiles() {
+		return m_MaterialFiles;
+	}
+	public void setM_MaterialFiles(CGrowableArray<MaterialFile> m_MaterialFiles) {
+		this.m_MaterialFiles = m_MaterialFiles;
+	}
+	public CGrowableArray<AttachMarkerInfo> getM_MarkerInfos() {
+		return m_MarkerInfos;
+	}
+	public void setM_MarkerInfos(CGrowableArray<AttachMarkerInfo> m_MarkerInfos) {
+		this.m_MarkerInfos = m_MarkerInfos;
+	}
+	public CollisionEnvironment getM_CollisionEnv() {
+		return m_CollisionEnv;
+	}
+	public void setM_CollisionEnv(CollisionEnvironment m_CollisionEnv) {
+		this.m_CollisionEnv = m_CollisionEnv;
+	}
+	public AttachReplay getM_Replay() {
+		return m_Replay;
+	}
+	public void setM_Replay(AttachReplay m_Replay) {
+		this.m_Replay = m_Replay;
+	}
+	public AttachCollisionGeomBB getM_CollisionGeomBB() {
+		return m_CollisionGeomBB;
+	}
+	public void setM_CollisionGeomBB(AttachCollisionGeomBB m_CollisionGeomBB) {
+		this.m_CollisionGeomBB = m_CollisionGeomBB;
+	}
+	public AttachBody getM_MainBody() {
+		return m_MainBody;
+	}
+	public void setM_MainBody(AttachBody m_MainBody) {
+		this.m_MainBody = m_MainBody;
+	}
+	public AttachBody getM_MainBodyFFD() {
+		return m_MainBodyFFD;
+	}
+	public void setM_MainBodyFFD(AttachBody m_MainBodyFFD) {
+		this.m_MainBodyFFD = m_MainBodyFFD;
+	}
+	@Override
+	public String toString() {return "Damage: "+this.m_CarName;}
+}
+
+abstract class RW{
+//	public abstract RW load(ByteBuffer in);
+	public RW(@SuppressWarnings("unused") ByteBuffer in) {}
+}
+
+interface ReaderMethod<t>{
+	public abstract t read();
+}
+interface SaverMethod<t>{
+	public abstract void save(t dat);
 }

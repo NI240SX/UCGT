@@ -56,7 +56,7 @@ public class WavefrontOBJ {
 	        		}
 	        		
 	        		// initialize a part that's not already in the geometry
-	        		curPart = new Part(geom, line.substring(2).toUpperCase());
+	        		curPart = new Part(geom, line.substring(2));
 
         		} else {
         			// marker
@@ -221,7 +221,7 @@ public class WavefrontOBJ {
 
 	public static void save(Geometry geom, String f) throws IOException {
 		BufferedWriter bw = new BufferedWriter(new FileWriter(new File(f.replace(".obj", "").replace(".OBJ", "")+".obj")));
-		bw.write("#OBJ file exported with UCGT v"+Versions.geom_version+" - needeka 2026\n"
+		bw.write("#OBJ file exported with UCGT v"+Versions.geom_version+" - needeka "+Versions.year+"\n"
 				+ "mtllib "+f.split("\\\\")[f.split("\\\\").length-1].replace(".obj", "").replace(".OBJ", "")+".mtl\n");
 //		long iterator = 1;
 		long vl = 1;
@@ -328,7 +328,7 @@ public class WavefrontOBJ {
         }
         bw.close();
         bw = new BufferedWriter(new FileWriter(new File(f.replace(".obj", "")+".mtl")));
-        bw.write("#MTL file exported with UCGT - needeka 2026\n");
+        bw.write("#MTL file exported with UCGT - needeka "+Versions.year+"\n");
         for (var m : geom.materials) {
         	bw.write("\nnewmtl "+m.uniqueName+"\n"
         			+ "Ns 200.0\r\n"

@@ -9,12 +9,12 @@ import java.util.ArrayList;
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
 
-public class ChunksZonesContainer implements Block {
+public class ChunksZonesContainer extends ArrayList<Block> implements Block {
+	private static final long serialVersionUID = 4480015332677082756L;
 
 	@Override
 	public BlockType getBlockID() {return BlockType.ChunksTrackPathContainer;}
 	
-	public ArrayList<Block> subBlocks = new ArrayList<>();
 	public ChunksTrackPathZones zones;
 	
 	public ChunksZonesContainer(ByteBuffer in) throws Exception {
@@ -24,12 +24,12 @@ public class ChunksZonesContainer implements Block {
 		
 		if (Block.debug) System.out.println("\\/- Sub-blocks in ChunksZonesContainer -\\/");
 		while(in.position() < blockStart+blockLength) {
-			if ((block = Block.read(in)) != null) subBlocks.add(block);
+			if ((block = Block.read(in)) != null) this.add(block);
 		}
 		if (Block.debug) System.out.println("/\\- Sub-blocks in ChunksZonesContainer -/\\");
 		
 		// if there's more than one block only the last one is taken into account
-		for (var b : subBlocks) {
+		for (var b : this) {
 			switch (b.getBlockID()) {
 			case ChunksTrackPathZones:
 				zones = (ChunksTrackPathZones) b;
@@ -51,7 +51,7 @@ public class ChunksZonesContainer implements Block {
 
 		out.write(buf.array());
 		
-		for (var b : subBlocks) {
+		for (var b : this) {
 			out.write(b.save(out.size()));
 		}
 

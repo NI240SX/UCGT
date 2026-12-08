@@ -88,7 +88,7 @@ public class StreamInfo extends TreeView<String>{ //tried using SearchableTreeVi
 					bounds.getChildren().add(new TreeItem<>("Y="+b.boundsMin[Y]+" to Y="+b.boundsMax[Y]));
 
 					root.getChildren().add(misc);
-					misc.getChildren().add(new TreeItem<>("PanoramaBoundary: %d".formatted(b.PanoramaBoundary)));
+					misc.getChildren().add(new TreeItem<>("PanoramaBoundary: %b".formatted(b.PanoramaBoundary)));
 					
 					if (b.DepthNames[0] != 0) {
 						root.getChildren().add(elevation);

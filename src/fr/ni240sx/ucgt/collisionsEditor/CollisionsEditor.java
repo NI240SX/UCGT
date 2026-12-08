@@ -33,12 +33,12 @@ import fr.ni240sx.ucgt.collisionsEditor.Collisions.hkpShape;
 import fr.ni240sx.ucgt.collisionsEditor.Collisions.scgBounds;
 import fr.ni240sx.ucgt.geometryFile.Geometry;
 import fr.ni240sx.ucgt.geometryFile.Part;
-import fr.ni240sx.ucgt.geometryFile.geometry.Padding;
 import fr.ni240sx.ucgt.geometryFile.gui.FileOffset;
 import fr.ni240sx.ucgt.geometryFile.gui.SearchableListView;
 import fr.ni240sx.ucgt.shared.BlockType;
 import fr.ni240sx.ucgt.shared.Hash;
 import fr.ni240sx.ucgt.shared.OrbitCameraViewport;
+import fr.ni240sx.ucgt.shared.Padding;
 import fr.ni240sx.ucgt.shared.RandomAccessFileLE;
 import fr.ni240sx.ucgt.shared.Versions;
 import fr.ni240sx.ucgt.streamEditor.regionBlocks.BoundsPack;
@@ -603,7 +603,7 @@ public class CollisionsEditor extends Application {
 					+ "Aims to make it possible to edit such data.\n"
 					+ "This software has been originally created for the mod Undercover Exposed.\n\n"
 					+ "Not affiliated with EA, MaxHwoy, nfsu360, etc.\n\n"
-					+ "needeka 2025 - No rights reserved"));
+					+ "needeka "+Versions.year+" - No rights reserved"));
 			st.setScene(sc);
 			if (useDarkMode) sc.getRoot().setStyle("-fx-base:black");
 			st.setResizable(false);
@@ -804,15 +804,15 @@ public class CollisionsEditor extends Application {
 								var bp = new BoundsPack(bb);
 								
 								boolean replaced = false;
-								for (int i=0; i<bp.subBlocks.size(); i++) {
-									if (bp.subBlocks.get(i).scg.nameHash == mainCollisions.scg.nameHash) {
-										bp.subBlocks.set(i, mainCollisions);
+								for (int i=0; i<bp.size(); i++) {
+									if (bp.get(i).scg.nameHash == mainCollisions.scg.nameHash) {
+										bp.set(i, mainCollisions);
 										replaced = true;
 										break;
 									}
 								}
 								if (!replaced) {
-									bp.subBlocks.add(mainCollisions);
+									bp.add(mainCollisions);
 								}
 								
 								var bpArray = bp.save((int) (blockStartNoHeader));

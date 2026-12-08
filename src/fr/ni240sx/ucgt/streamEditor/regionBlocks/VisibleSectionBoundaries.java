@@ -8,13 +8,11 @@ import java.util.ArrayList;
 
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
+import fr.ni240sx.ucgt.streamEditor.StreamController;
+
 import static fr.ni240sx.ucgt.geometryFile.part.mesh.Vertex.*;
 
 public class VisibleSectionBoundaries extends ArrayList<fr.ni240sx.ucgt.streamEditor.regionBlocks.VisibleSectionBoundaries.VisibleSectionBoundary> implements Block {
-
-	/**
-	 * 
-	 */
 	private static final long serialVersionUID = 5147477644502458735L;
 //	public ArrayList<VisibleSectionBoundary> boundaries = new ArrayList<>();
 	
@@ -62,7 +60,7 @@ public class VisibleSectionBoundaries extends ArrayList<fr.ni240sx.ucgt.streamEd
 		public short SectionNumber;
 //		public short ID_over;
 //		public short unk2;
-		public byte PanoramaBoundary;
+		public boolean PanoramaBoundary;
 
 		public short[] DepthSectionNumbers = new short[2];
 		public int[] DepthNames = new int[2];
@@ -77,7 +75,7 @@ public class VisibleSectionBoundaries extends ArrayList<fr.ni240sx.ucgt.streamEd
 			in.getInt(); //11
 			SectionNumber = in.getShort(); //id ?
 			var numPoints = in.get();
-			PanoramaBoundary = in.get(); // 0=chunks, 1=panoramas
+			PanoramaBoundary = in.get()!=0; // 0=chunks, 1=panoramas
 //			ID_over = in.getShort();
 //			unk2 = in.getShort();
 //			elevationHash = in.getInt();
@@ -108,7 +106,7 @@ public class VisibleSectionBoundaries extends ArrayList<fr.ni240sx.ucgt.streamEd
 			bb.putInt(11);
 			bb.putShort(SectionNumber);
 			bb.put((byte)numPoints());
-			bb.put(PanoramaBoundary);
+			bb.put((byte) (PanoramaBoundary ? 1 : 0));
 			bb.putShort(DepthSectionNumbers[0]);
 			bb.putShort(DepthSectionNumbers[1]);
 			bb.putInt(DepthNames[0]);
@@ -128,6 +126,24 @@ public class VisibleSectionBoundaries extends ArrayList<fr.ni240sx.ucgt.streamEd
 		
 		public int numPoints() {
 			return points.length;
+		}
+		
+		
+		public short getSectionNumber() {return SectionNumber;}
+		public void setSectionNumber(short sectionNumber) {SectionNumber = sectionNumber;}
+		public boolean isPanoramaBoundary() {return PanoramaBoundary;}
+		public void setPanoramaBoundary(boolean panoramaBoundary) {PanoramaBoundary = panoramaBoundary;}
+		public short[] getDepthSectionNumbers() {return DepthSectionNumbers;}
+		public int[] getDepthNames() {return DepthNames;}
+		public float[] getCentre() {return Centre;}
+		public float[] getBoundsMin() {return boundsMin;}
+		public float[] getBoundsMax() {return boundsMax;}
+		public float[][] getPoints() {return points;}
+		public void setPoints(float[][] points) {this.points = points;}
+		
+		@Override
+		public String toString() {
+			return StreamController.getSectionIDAsString(SectionNumber);
 		}
 	}
 }

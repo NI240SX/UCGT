@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import fr.ni240sx.ucgt.compression.CompressedData;
 import fr.ni240sx.ucgt.compression.Compression;
 import fr.ni240sx.ucgt.compression.CompressionLevel;
 import fr.ni240sx.ucgt.compression.CompressionType;
@@ -53,6 +54,8 @@ import fr.ni240sx.ucgt.geometryFile.textures.TPK;
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
 import fr.ni240sx.ucgt.shared.Hash;
+import fr.ni240sx.ucgt.shared.Padding;
+import fr.ni240sx.ucgt.shared.UnknownBlock;
 import fr.ni240sx.ucgt.shared.Utils;
 import fr.ni240sx.ucgt.shared.Versions;
 import fr.ni240sx.ucgt.streamEditor.regionBlocks.TrackStreamingSections;
@@ -854,10 +857,7 @@ public class Geometry implements Block {
 									//check the INI for chunk and file name
 									System.out.println(".INI and %s found : %s".formatted(ext.toUpperCase(), s));
 									g = Geometry.importFromFile(new File(modelsDirectory + s.toLowerCase(Locale.ROOT).replace(".ini", ext)));
-									binBlocksToReplace.put(
-											new Pair<>(g.geomHeader.geomInfo.blockname, g.geomHeader.geomInfo.filename),
-											g
-											);
+									checkForGeomConflict(binBlocksToReplace, s, g);
 								}	
 							}
 						}
@@ -877,16 +877,11 @@ public class Geometry implements Block {
 								b = Block.read(bb);
 								if (b.getClass() == Geometry.class) {
 									Geometry g = (Geometry) b;
-									binBlocksToReplace.put(
-											new Pair<>(g.geomHeader.geomInfo.blockname, g.geomHeader.geomInfo.filename),
-											g
-											);
+									checkForGeomConflict(binBlocksToReplace, s, g);
 								} 
 								if (b.getClass() == TPK.class) {
 									var tpk = (TPK) b;
-									binBlocksToReplace.put(
-											new Pair<>(tpk.header.info.blockname.replace("STREAMINGTEXTUREPACK", ""), tpk.header.info.filename.split("\\.")[0].toUpperCase()), //getting around binary's xml
-											tpk);
+									checkForTPKConflict(binBlocksToReplace, s, tpk);
 								}
 							}	
 						}
@@ -896,9 +891,7 @@ public class Geometry implements Block {
 					if (s.contains("-") && new File(modelsDirectory + s).isDirectory()) {
 						var tpk = new TPK(new File(modelsDirectory + s), 9);
 						if (tpk.textures.size() > 0)
-						binBlocksToReplace.put(
-								new Pair<>(tpk.header.info.blockname.replace("STREAMINGTEXTUREPACK", ""), tpk.header.info.filename.split("\\.")[0].toUpperCase()),
-								tpk);
+							checkForTPKConflict(binBlocksToReplace, s, tpk);
 					}
 					
 				} catch (Exception e) {
@@ -1326,6 +1319,8 @@ public class Geometry implements Block {
 		
 		fisStream.close();
 		fosStream.close();
+
+		System.out.println(); //fix last line
 		
 		if (l8rFile != null && l8rBlocks != null) {
 			FileOutputStream fosL8r = new FileOutputStream(regionFileOut);
@@ -1336,6 +1331,51 @@ public class Geometry implements Block {
 		}
 //		System.out.println();
 		Block.doNotRead.clear();
+	}
+
+	public static void checkForGeomConflict(HashMap<Pair<String, String>, Block> binBlocksToReplace, String s, Geometry g) {
+		var pair = new Pair<>(g.geomHeader.geomInfo.blockname, g.geomHeader.geomInfo.filename);
+		if (binBlocksToReplace.containsKey(pair)) {
+			System.out.println("CONFLICT DETECTED: %s - %s already existing, found in %s".formatted(g.geomHeader.geomInfo.blockname, g.geomHeader.geomInfo.filename, s));
+			var existing = (Geometry)binBlocksToReplace.get(pair);
+			newparts: for (var np : g.parts) {
+				for (var p : existing.parts) {
+					if (p.header.binKey == np.header.binKey) {
+						System.out.println("CONFLICT RESOLUTION: Duplicate part %s, keeping previous.".formatted(p.name));
+						break newparts;
+					}
+				}
+				System.out.println("CONFLICT RESOLUTION: Adding part %s.".formatted(np.name));
+				existing.parts.add(np);
+			}
+		} else
+			binBlocksToReplace.put(
+					pair,
+					g
+					);
+	}
+	public static void checkForTPKConflict(HashMap<Pair<String, String>, Block> binBlocksToReplace, String s, TPK tpk) {
+		var pair = new Pair<>(tpk.header.info.blockname.replace("STREAMINGTEXTUREPACK", ""), tpk.header.info.filename.split("\\.")[0].toUpperCase()); //getting around binary's xml
+		if (binBlocksToReplace.containsKey(pair)) {
+			System.out.println("CONFLICT DETECTED: %s - %s already existing, found in %s".formatted(tpk.header.info.blockname, tpk.header.info.filename, s));
+			var existing = (TPK)binBlocksToReplace.get(pair);
+			newparts: for (var nt : tpk.textures) {
+				for (var t : existing.textures) {
+					if (t.binKey == nt.binKey) {
+						System.out.println("CONFLICT RESOLUTION: Duplicate texture %s, keeping highest resolution.".formatted(t.name));
+						if (nt.width >= t.width && nt.height >= t.height) {
+							existing.textures.set(existing.textures.indexOf(t), nt);
+						}
+						break newparts;
+					}
+				}
+				System.out.println("CONFLICT RESOLUTION: Adding texture %s.".formatted(nt.name));
+				existing.textures.add(nt);
+			}
+		} else
+			binBlocksToReplace.put(
+					pair,
+					tpk);
 	}
 
 	public ArrayList<Pair<String,String>> readConfig(File f) throws IOException{
@@ -2373,6 +2413,8 @@ public class Geometry implements Block {
 			ExecutorService pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors());
 			for (final var p : parts){
 			    pool.execute(() -> {
+					if (p.isShallowCopy) return;
+
 			    	try {
 				    	computeMatsList(p); // IMPORTANT TO KEEP HERE
 	//					globalizePartMarkers(p);
@@ -2410,6 +2452,8 @@ public class Geometry implements Block {
 								}
 							}
 						}
+						//TODO
+						//FIXME
 					    fixAutosculptMeshes(p);
 			    	} catch (Exception e) {
 			    		e.printStackTrace();
@@ -2756,7 +2800,7 @@ public class Geometry implements Block {
 			}
 		}
 		
-        for (var mp : mpointsAll) if (mp.verts.size()>0) {
+        for (var mp : mpointsAll) if (mp.verts.size()>0 && !mp.initialized) {
 
         	//don't know what that did but seems pointless
 //        	for (var mp2 : mpointsAll) if (mp2 != mp && mp2.uniqueName.equals(mp.uniqueName) && mp2.verts.size()>0) {
@@ -2783,8 +2827,9 @@ public class Geometry implements Block {
         		mp2.positionY = mp.positionY;
         		mp2.positionZ = mp.positionZ;
         	}
+        	mp.initialized = true;
 
-        }
+        } else if (!mp.initialized) System.out.println("Warning : Marker %s not found in model !".formatted(mp.uniqueName));
 //        geom.mpointsAll.clear();
 //        for (var p : geom.parts) geom.globalizePartMarkers(p);
 //        geom.computeMarkersList();
@@ -2795,6 +2840,8 @@ public class Geometry implements Block {
 	}
 
 	public void rebuildPart(Part p) {
+		
+		if (p.isShallowCopy) return;
 		//sort materials by name and add the materials data back to the mesh
 //        	if (Geometry.SAVE_sortEverythingByName) p.mesh.materials.materials.sort(new MaterialsSorterName());
 		//same order as in config file
@@ -3126,7 +3173,7 @@ public class Geometry implements Block {
 		if (p.asZones != null) {
 			List<Part> asParts = new ArrayList<>();
 			asParts.add(0, p);
-			for (var p2 : parts) if (p.asZones.zones.contains(p2.header.binKey)) asParts.add(p2);
+			for (var p2 : parts) if (p.asZones.zones.contains(p2.header.binKey) && !p2.isShallowCopy) asParts.add(p2);
 			
 			boolean invalidateVertsGlobal = true;
 			

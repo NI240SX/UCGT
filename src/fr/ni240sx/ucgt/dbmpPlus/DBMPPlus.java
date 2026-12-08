@@ -268,7 +268,7 @@ public class DBMPPlus extends Application {
 					+ "Aims to make the creation of such data less of a hassle for modders.\n"
 					+ "This software has been originally created for the mod Undercover Exposed.\n\n"
 					+ "Not affiliated with EA, MaxHwoy, nfsu360, etc.\n\n"
-					+ "NI240SX 2023-2024 - No rights reserved"));
+					+ "needeka 2023-"+Versions.year+" - No rights reserved"));
 			st.setScene(sc);
 			if (useDarkMode) sc.getRoot().setStyle("-fx-base:black");
 			st.setResizable(false);

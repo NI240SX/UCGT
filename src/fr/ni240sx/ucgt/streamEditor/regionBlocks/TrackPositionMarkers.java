@@ -8,17 +8,12 @@ import java.util.ArrayList;
 
 import fr.ni240sx.ucgt.shared.Block;
 import fr.ni240sx.ucgt.shared.BlockType;
+import fr.ni240sx.ucgt.shared.Hash;
 import fr.ni240sx.ucgt.shared.Utils;
 
 import static fr.ni240sx.ucgt.geometryFile.part.mesh.Vertex.*;
 
 public class TrackPositionMarkers extends ArrayList<fr.ni240sx.ucgt.streamEditor.regionBlocks.TrackPositionMarkers.TrackPositionMarker> implements Block {
-
-//	public ArrayList<TrackPositionMarker> trackPositionMarkers = new ArrayList<>();
-	
-	/**
-	 * 
-	 */
 	private static final long serialVersionUID = 7992420016088859679L;
 
 
@@ -110,6 +105,24 @@ public class TrackPositionMarkers extends ArrayList<fr.ni240sx.ucgt.streamEditor
 			bb.putShort(Angle);
 
 			return bb.array();
+		}
+
+		public int getNameHash() {return NameHash;}
+		public void setNameHash(int nameHash) {NameHash = nameHash;}
+		public int getParam() {return Param;}
+		public void setParam(int param) {Param = param;}
+		public int getTrackNumber() {return TrackNumber;}
+		public void setTrackNumber(int trackNumber) {TrackNumber = trackNumber;}
+		public float[] getPos() {return pos;}
+		public byte[] getSceneryGroupNumber() {return SceneryGroupNumber;}
+		public byte getNumSceneryGroups() {return NumSceneryGroups;}
+		public void setNumSceneryGroups(byte numSceneryGroups) {NumSceneryGroups = numSceneryGroups;}
+		public short getAngle() {return Angle;}
+		public void setAngle(short angle) {Angle = angle;}
+		
+		@Override
+		public String toString() {
+			return "%s (%.2f; %.2f; %.2f)".formatted(Hash.getBIN(NameHash), pos[X], pos[Y], pos[Z]);
 		}
 	}
 }

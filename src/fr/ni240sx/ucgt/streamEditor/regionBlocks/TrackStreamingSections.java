@@ -135,5 +135,30 @@ public class TrackStreamingSections extends ArrayList<fr.ni240sx.ucgt.streamEdit
 		public boolean isScenery() {
 			return SectionNumber < 20000;
 		}
+
+		public String getSectionName() {return SectionName;}
+		public void setSectionName(String sectionName) {SectionName = sectionName;}
+		public short getSectionNumber() {return SectionNumber;}
+		public void setSectionNumber(short sectionNumber) {SectionNumber = sectionNumber;}
+		public int getFileType() {return FileType;}
+//		public void setFileType(int fileType) {FileType = fileType;}
+		public int getFileOffset() {return FileOffset;}
+//		public void setFileOffset(int fileOffset) {FileOffset = fileOffset;}
+		public int getSize() {return Size;}
+//		public void setSize(int size) {Size = size;}
+		public int getCompressedSize() {return CompressedSize;}
+//		public void setCompressedSize(int compressedSize) {CompressedSize = compressedSize;}
+		public int getPermSize() {return PermSize;}
+//		public void setPermSize(int permSize) {PermSize = permSize;}
+		public int getSectionPriority() {return SectionPriority;}
+		public void setSectionPriority(int sectionPriority) {SectionPriority = sectionPriority;}
+		public float[] getCentre() {return Centre;}
+		public float getRadius() {return Radius;}
+		public void setRadius(float radius) {Radius = radius;}
+		public int getChecksum() {return Checksum;}
+//		public void setChecksum(int checksum) {Checksum = checksum;}
+		
+		@Override
+		public String toString() {return SectionName;}
 	}
 }

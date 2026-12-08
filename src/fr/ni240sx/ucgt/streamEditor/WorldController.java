@@ -19,7 +19,10 @@ public class WorldController {
 	public File l8r;
 	public File streaml8r;
 	
+	private String name;
 	public List<Block> l8rBlocks = new ArrayList<>();
+	public List<Block> getBlocks() {return l8rBlocks;}
+
 
 	public List<ChunksTrackPathZones.TrackPathZone> zones1;
 	public List<TrackPositionMarkers.TrackPositionMarker> trackPositionMarkers;
@@ -40,6 +43,7 @@ public class WorldController {
 	
     
 	WorldController(File f) throws Exception{
+		name = f.getName();
 		l8r = f;
 		streaml8r = new File(f.getParent() + File.separator + "STREAM" + f.getName());
 		
@@ -132,7 +136,7 @@ public class WorldController {
 		if (Block.debug) System.out.println("/\\=== Blocks in region file ===/\\");
 		for (var b : l8rBlocks) switch (b.getBlockID()){
 		case ChunksTrackPathContainer:
-			zones1 = ((ChunksZonesContainer)b).zones.trackPathZones;
+			zones1 = ((ChunksZonesContainer)b).zones;
 			break;
 		case ChunksPositionMarkers:
 			trackPositionMarkers = ((TrackPositionMarkers)b);
@@ -256,5 +260,8 @@ public class WorldController {
 		textures.clear();
 		System.gc();
 	}
+	
+	@Override
+	public String toString() {return name;}
 	
 }

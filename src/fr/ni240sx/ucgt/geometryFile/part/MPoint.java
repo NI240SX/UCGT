@@ -32,6 +32,8 @@ public class MPoint {
 	public String tempPartName; //used only when loading from file
 	public ArrayList<String> tempPartNames = new ArrayList<>();
 	public ArrayList<VertexData3> verts = new ArrayList<>();
+
+	public boolean initialized = false;
 	
 	public static final int roundFactor = 1000;
 	

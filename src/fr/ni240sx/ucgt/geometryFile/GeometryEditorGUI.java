@@ -73,6 +73,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.paint.PhongMaterial;
 import javafx.scene.text.TextAlignment;
 import javafx.stage.FileChooser;
+import javafx.stage.FileChooser.ExtensionFilter;
 import javafx.stage.Stage;
 import javafx.util.Pair;
 import net.nikr.dds.DDSImageReader;
@@ -131,6 +132,7 @@ public class GeometryEditorGUI extends Application {
     public static CheckMenuItem centerOnPart = new CheckMenuItem("Center camera on selected part");
     public static CheckMenuItem importExportTextures = new CheckMenuItem("Import and export textures along with geometry");
     public static CheckMenuItem exportSelectedOnly = new CheckMenuItem("Export selected parts only");
+//    public static CheckMenuItem exportAsShapeKeys = new CheckMenuItem("Export Autosculpt zones as Shape Keys (VERY BROKEN, glTF only)");
 
     public static CheckMenuItem doDiffuse = new CheckMenuItem("Show Diffuse");
     public static CheckMenuItem doSpecular = new CheckMenuItem("Show Specular");
@@ -161,6 +163,7 @@ public class GeometryEditorGUI extends Application {
 			loadTextures.setSelected(true);
 			loadGlobalTextures.setSelected(true);
 			centerOnPart.setSelected(true);
+//			exportAsShapeKeys.setSelected(false);
 		}
 		
 		
@@ -201,7 +204,6 @@ public class GeometryEditorGUI extends Application {
 		for (var f : (recentFiles.size() > maxRecentFiles ? recentFiles.subList(0, maxRecentFiles) : recentFiles)) bw.write(f+">");
 		bw.write("\n"
 				+ Boolean.toString(showImportSettingsOnReload.isSelected()) + "\n"
-				+ Boolean.toString(exportSelectedOnly.isSelected()) + "\n"
 				+ Boolean.toString(loadGlobalTextures.isSelected()) + "\n");
 		
 		bw.close();
@@ -231,7 +233,6 @@ public class GeometryEditorGUI extends Application {
 		firstBoot = Boolean.valueOf(br.readLine());
 		for (var s : br.readLine().split(">")) if (s != null && !s.isBlank()) recentFiles.add(s);
 		showImportSettingsOnReload.setSelected(Boolean.valueOf(br.readLine()));
-		exportSelectedOnly.setSelected(Boolean.valueOf(br.readLine()));
 		loadGlobalTextures.setSelected(Boolean.valueOf(br.readLine()));
 		//String s;
 		//if(!(s=br.readLine()).isBlank())
@@ -417,7 +418,8 @@ public class GeometryEditorGUI extends Application {
         MenuItem settingsAbout = new MenuItem("About " + Versions.geomGUI_Name + "...");
         MenuItem settingsUpdates = new MenuItem("Check for updates...");
         MenuItem settingsDefaults = new MenuItem("Change default Geometry settings...");
-        menuSettings.getItems().addAll(importExportTextures, useDarkMode, disableWarnings, trackpadMode, showImportSettingsOnReload, exportSelectedOnly, settingsDefaults, settingsAbout, settingsUpdates);
+        menuSettings.getItems().addAll(importExportTextures, useDarkMode, disableWarnings, trackpadMode, showImportSettingsOnReload, exportSelectedOnly, //exportAsShapeKeys, 
+        		settingsDefaults, settingsAbout, settingsUpdates);
         menuSettings.setAccelerator(KeyCombination.keyCombination("Alt+S"));
 
         settingsAbout.setOnAction(e -> showInfoWindow());
@@ -433,6 +435,10 @@ public class GeometryEditorGUI extends Application {
 				e1.printStackTrace();
 			}
         });
+//        GLTF.exportAutosculptAsShapeKeys = exportAsShapeKeys.isSelected();
+//        exportAsShapeKeys.setOnAction(e -> {
+//        	GLTF.exportAutosculptAsShapeKeys = exportAsShapeKeys.isSelected();
+//        });
                 
         menuBar.getMenus().addAll(menuFile, menuDisplay, menuRendering, menuTools, menuSettings);
 		menuBar.setOnMousePressed(e -> {
@@ -745,8 +751,8 @@ public class GeometryEditorGUI extends Application {
 		Label versions = new Label("""
 				%s version %s built %s
 				GUI version %s
-				needeka 2026
-				""".formatted(Versions.geomGUI_Name, Versions.geom_version, Versions.geom_build, Versions.geomGUI_GUIVersion));
+				needeka %s
+				""".formatted(Versions.geomGUI_Name, Versions.geom_version, Versions.geom_build, Versions.geomGUI_GUIVersion, Versions.year));
 		l.setWrapText(true);
 		l.setTextAlignment(TextAlignment.JUSTIFY);
 
@@ -900,7 +906,7 @@ public class GeometryEditorGUI extends Application {
 					+ "Aims to support the file format better.\n"
 					+ "This software has been originally created for the mod Undercover Exposed.\n\n"
 					+ "Not affiliated with EA, MaxHwoy, nfsu360, etc.\n\n"
-					+ "needeka 2026 - No rights reserved"));
+					+ "needeka "+Versions.year+" - No rights reserved"));
 			st.setScene(sc);
 			if (useDarkMode.isSelected()) sc.getRoot().setStyle("-fx-base:black");
 			st.setResizable(false);
@@ -926,14 +932,7 @@ public class GeometryEditorGUI extends Application {
 				FileChooser fc = new FileChooser();
 				fc.setInitialDirectory(new File(lastDirectoryLoaded).isDirectory() ? new File(lastDirectoryLoaded) : new File("."));
 				fc.setInitialFileName("GEOMETRY.BIN");
-				fc.getExtensionFilters().addAll(
-				        new FileChooser.ExtensionFilter("All supported files", "*.bin", "*.bun", "*.obj", "*.z3d", "*.gltf", "*.glb", "*.ini"),
-				        new FileChooser.ExtensionFilter("Black Box NFS Geometry File", "*.bin"),
-				        new FileChooser.ExtensionFilter("Black Box NFS Bundle File", "*.bun"),
-				        new FileChooser.ExtensionFilter("Wavefront OBJ", "*.obj"),
-				        new FileChooser.ExtensionFilter("ZModeler 2 Z3D", "*.z3d"),
-				        new FileChooser.ExtensionFilter("glTF", "*.gltf", "*.glb"),
-			        new FileChooser.ExtensionFilter("All files", "*.*"));
+				fc.getExtensionFilters().addAll(ALL_LOADING_EXTENSION_FILTERS);
 				fc.setTitle("Load any model");
 				File selected = fc.showOpenDialog(null);
 				if (selected != null) {
@@ -971,6 +970,19 @@ public class GeometryEditorGUI extends Application {
         };
 	}
 
+	static FileChooser.ExtensionFilter EXT_GEOM  = new FileChooser.ExtensionFilter("Black Box NFS Geometry File", "*.bin");
+	static FileChooser.ExtensionFilter EXT_BUN  = new FileChooser.ExtensionFilter("Black Box NFS Bundle File", "*.bun");
+	static FileChooser.ExtensionFilter EXT_OBJ = new FileChooser.ExtensionFilter("Wavefront OBJ", "*.obj");
+	static FileChooser.ExtensionFilter EXT_Z3D = new FileChooser.ExtensionFilter("ZModeler 2 Z3D", "*.z3d");
+	static FileChooser.ExtensionFilter EXT_GLTF = new FileChooser.ExtensionFilter("glTF", "*.gltf");
+	static FileChooser.ExtensionFilter EXT_GLx = new FileChooser.ExtensionFilter("glTF", "*.gltf", "*.glb");
+	static FileChooser.ExtensionFilter EXT_ALL = new FileChooser.ExtensionFilter("All files", "*.*");
+	static FileChooser.ExtensionFilter EXT_SUPPORTED = new FileChooser.ExtensionFilter("All supported files", "*.bin", "*.bun", "*.obj", "*.z3d", "*.gltf", "*.glb", "*.ini");
+//	static FileChooser.ExtensionFilter EXT_GLB = new FileChooser.ExtensionFilter("glTF Binary", "*.glb"));
+	
+	static FileChooser.ExtensionFilter[] ALL_LOADING_EXTENSION_FILTERS = {EXT_SUPPORTED,EXT_GEOM,EXT_BUN,EXT_GLx,EXT_OBJ,EXT_Z3D,EXT_ALL};
+	static FileChooser.ExtensionFilter[] ALL_SAVING_EXTENSION_FILTERS = {EXT_GEOM, EXT_GLTF, EXT_OBJ, EXT_Z3D}; //EXT_GLB
+	
 	public static EventHandler<ActionEvent> handleFileSave() {
 		return e -> {
 			
@@ -983,128 +995,18 @@ public class GeometryEditorGUI extends Application {
 			fc.setInitialDirectory(new File(lastFileSaved).getParentFile().isDirectory() ? new File(lastFileSaved).getParentFile() : new File("."));
 //			fc.setInitialFileName(lastFileLoaded.replace(lastFileLoaded.split("\\.")[lastFileLoaded.split("\\.").length-1], "BIN"));
 			fc.setInitialFileName(mainGeometry.carname == Geometry.UNDETERMINED_CARNAME ? mainGeometry.geomHeader.geomInfo.filename : "GEOMETRY.BIN");
-			FileChooser.ExtensionFilter TYPE_GEOM;
-			FileChooser.ExtensionFilter TYPE_OBJ;
-			FileChooser.ExtensionFilter TYPE_Z3D;
-			FileChooser.ExtensionFilter TYPE_GLTF;
-//			FileChooser.ExtensionFilter TYPE_GLB;
-			fc.getExtensionFilters().addAll(
-			        TYPE_GEOM = new FileChooser.ExtensionFilter("Black Box NFS Geometry File", "*.bin"),
-			        TYPE_GLTF = new FileChooser.ExtensionFilter("glTF", "*.gltf"),
-			        TYPE_OBJ = new FileChooser.ExtensionFilter("Wavefront OBJ", "*.obj"),
-			        TYPE_Z3D = new FileChooser.ExtensionFilter("ZModeler 2 Z3D", "*.z3d"));
+			fc.getExtensionFilters().addAll(ALL_SAVING_EXTENSION_FILTERS);
 			
-//			        TYPE_GLB = new FileChooser.ExtensionFilter("glTF Binary", "*.glb"));
 			fc.selectedExtensionFilterProperty().addListener((obs, was, is) -> {
-				if (obs.getValue() != TYPE_GEOM) fc.setInitialFileName(mainGeometry.carname == Geometry.UNDETERMINED_CARNAME ? mainGeometry.geomHeader.geomInfo.filename : mainGeometry.carname);
+				if (obs.getValue() != EXT_GEOM) fc.setInitialFileName(mainGeometry.carname == Geometry.UNDETERMINED_CARNAME ? mainGeometry.geomHeader.geomInfo.filename : mainGeometry.carname);
 				else fc.setInitialFileName(mainGeometry.carname == Geometry.UNDETERMINED_CARNAME ? mainGeometry.geomHeader.geomInfo.filename : "GEOMETRY.BIN");
 			});
 			fc.setTitle("Save " + mainGeometry.carname+ "");
 			
-
 			try {
 				File f = fc.showSaveDialog(null);
 				if (f != null) {
-					lastFileSaved = f.getAbsolutePath();
-					if (f.isFile()) {
-						File f_old = new File(lastFileSaved);
-						
-//						f_old.renameTo(new File(f_old.getAbsoluteFile() + ".bak_" + DateTimeFormatter.ofPattern("uuMMdd-HHmmss").format(LocalDateTime.ofEpochSecond(f_old.lastModified(), 0, ZoneOffset.UTC))));
-						f_old.renameTo(new File(f_old.getAbsolutePath() + ".bak_" + new SimpleDateFormat("yyMMdd-HHmmss").format(new Date(f_old.lastModified()))));
-					}
-					
-					new Thread() {
-		                @Override
-						public void run() {
-		                	var oldParts = mainGeometry.parts;
-		                	if (exportSelectedOnly.isSelected()) {
-		                		mainGeometry.parts = new ArrayList<>();
-		                		for (var p : parts) if (p.display.get()){
-		                			mainGeometry.parts.add(p.part);
-		                		}
-		                	}
-		                	
-							try {
-								if (fc.getSelectedExtensionFilter() == TYPE_GEOM) {
-									mainGeometry.save(f, status);
-									if (mainTPK != null && importExportTextures.isSelected() && f.getName().contains("GEOMETRY")) { // && mainGeometry.isImported
-//										var fTex = new File(f.getParent()+File.separator+"TEXTURES.BIN");
-										var fTex = new File(f.getCanonicalPath().replace("GEOMETRY", "TEXTURES"));
-										if (fTex.isFile()) {
-											fTex.renameTo(new File(fTex.getAbsolutePath() + ".bak_" + new SimpleDateFormat("yyMMdd-HHmmss").format(new Date(fTex.lastModified()))));
-										}
-										mainTPK.defaultCompressionType = mainGeometry.defaultCompressionType;
-										mainTPK.defaultCompressionLevel = mainGeometry.defaultCompressionLevel;
-										mainTPK.save(new File(f.getCanonicalPath().replace("GEOMETRY", "TEXTURES")), status);
-									}
-									javafx.application.Platform.runLater(() -> {
-										if (!disableWarnings.isSelected()) new Alert(Alert.AlertType.INFORMATION, "Model saved successfully.", ButtonType.OK).show();
-										status.text.setText(null);
-										status.progress.setProgress(0);
-									});
-									
-								} else if (fc.getSelectedExtensionFilter() == TYPE_OBJ) {
-									javafx.application.Platform.runLater(() -> {
-										status.text.setText("Saving Wavefront OBJ...");
-										status.progress.setProgress(-1);
-									});
-									WavefrontOBJ.save(mainGeometry, f.getAbsolutePath());
-									writeConfigAndTextures(f);
-									
-								} else if (fc.getSelectedExtensionFilter() == TYPE_Z3D) {
-									javafx.application.Platform.runLater(() -> {
-										status.text.setText("Saving ZModeler2 scene...");
-										status.progress.setProgress(-1);
-									});
-									ZModelerZ3D.save(mainGeometry, f.getAbsolutePath());
-									writeConfigAndTextures(f);
-								} else if (fc.getSelectedExtensionFilter() == TYPE_GLTF) {
-									javafx.application.Platform.runLater(() -> {
-										status.text.setText("Saving glTF...");
-										status.progress.setProgress(-1);
-									});
-									GLTF.save(mainGeometry, f.getAbsolutePath(), false);
-									writeConfigAndTextures(f);
-								} 
-//								else if (fc.getSelectedExtensionFilter() == TYPE_GLB) {
-//									javafx.application.Platform.runLater(() -> {
-//										status.text.setText("Saving glTF Binary...");
-//										status.progress.setProgress(-1);
-//									});
-//									GLTF.save(mainGeometry, f.getAbsolutePath(), true);
-//									writeConfigAndTextures(f);
-//								}
-							} catch (Exception e2) {
-								e2.printStackTrace();
-								javafx.application.Platform.runLater(() -> new Alert(Alert.AlertType.ERROR, "Error saving model!\n"+e2.getMessage()).show());
-							}
-
-		                	mainGeometry.parts = oldParts;
-		                }
-
-						private void writeConfigAndTextures(@SuppressWarnings("hiding") File f) throws IOException, Exception {
-							javafx.application.Platform.runLater(() -> {
-								status.text.setText("Writing configuration file...");
-								status.progress.setProgress(-1);
-							});
-							mainGeometry.writeConfig(new File(f.getParent() + File.separator + f.getName().replace(f.getName().split("\\.")[f.getName().split("\\.").length-1], "ini")));
-							if (importExportTextures.isSelected() && loadTextures.isSelected() && mainTPK != null) {
-								javafx.application.Platform.runLater(() -> {
-									status.text.setText("Writing textures...");
-									status.progress.setProgress(-1);
-								});
-								mainTPK.exportToFolder(f.getParent(), mainGeometry.carname);
-							}
-							
-							javafx.application.Platform.runLater(() -> {
-								if (!disableWarnings.isSelected()) new Alert(Alert.AlertType.INFORMATION, "Model exported successfully.", ButtonType.OK).show();
-								status.text.setText(null);
-								status.progress.setProgress(0);
-							});
-						}
-		            }.start();
-					
-					
+					remindSavingSettingsAndDoSaving(f, fc.getSelectedExtensionFilter());
 		    		e.consume();        
 				}
 			} catch (Exception e1) {
@@ -1112,6 +1014,163 @@ public class GeometryEditorGUI extends Application {
             	new Alert(Alert.AlertType.ERROR, "Error saving model!\n"+e1.getMessage()).show();
 			}
         };
+	}
+
+	public static void remindSavingSettingsAndDoSaving(File f, ExtensionFilter filter) {
+		//running on UI thread till there
+		new Thread() {
+		    @Override
+			public void run() {
+		    	
+				final CountDownLatch latch = new CountDownLatch(1);
+				
+				javafx.application.Platform.runLater(() -> {
+					Stage st = new Stage();
+					var vb = new VBox();
+//					var show = new CheckBox("Always show this menu");	
+					var ok = new Button("OK");
+					
+				    var textures = new CheckBox("Import and export textures along with geometry");
+				    textures.selectedProperty().bindBidirectional(importExportTextures.selectedProperty());
+				    var selonly = new CheckBox("Export selected parts only");
+				    selonly.selectedProperty().bindBidirectional(exportSelectedOnly.selectedProperty());
+				    
+				    vb.getChildren().addAll(textures, selonly);
+					
+					
+					
+					ok.setCenterShape(true);
+					ok.setDefaultButton(true);
+					
+					vb.getChildren().addAll(ok); //show
+					vb.setAlignment(Pos.CENTER);
+					vb.setPadding(new Insets(5));
+
+//					show.selectedProperty().addListener((obs, o, n) -> showImportSettingsOnReload.setSelected(n));
+					
+					
+					openWindows.add(st);
+					st.setTitle("Saving settings");
+					Scene sc = new Scene(vb);
+					if (useDarkMode.isSelected()) sc.getRoot().setStyle("-fx-base:black");
+					st.setScene(sc);
+					st.show();
+					ok.requestFocus();
+
+
+					ok.setOnAction(e -> {
+						latch.countDown();
+						openWindows.remove(st);
+						st.close();
+					});
+					st.setOnCloseRequest(e -> {
+						latch.countDown();
+						openWindows.remove(st);
+					});
+				});
+		    	
+				try {
+					latch.await();
+				} catch (InterruptedException e) {
+					e.printStackTrace();
+				}
+
+				
+		    	lastFileSaved = f.getAbsolutePath();
+				if (f.isFile()) {
+					File f_old = new File(lastFileSaved);
+					
+//								f_old.renameTo(new File(f_old.getAbsoluteFile() + ".bak_" + DateTimeFormatter.ofPattern("uuMMdd-HHmmss").format(LocalDateTime.ofEpochSecond(f_old.lastModified(), 0, ZoneOffset.UTC))));
+					f_old.renameTo(new File(f_old.getAbsolutePath() + ".bak_" + new SimpleDateFormat("yyMMdd-HHmmss").format(new Date(f_old.lastModified()))));
+				}
+				
+		    	var oldParts = mainGeometry.parts;
+		    	if (exportSelectedOnly.isSelected()) {
+		    		mainGeometry.parts = new ArrayList<>();
+		    		for (var p : parts) if (p.display.get()){
+		    			mainGeometry.parts.add(p.part);
+		    		}
+		    	}
+		    	
+				try {
+					if (filter == EXT_GEOM) {
+						mainGeometry.save(f, status);
+						if (mainTPK != null && importExportTextures.isSelected() && f.getName().contains("GEOMETRY")) { // && mainGeometry.isImported
+//										var fTex = new File(f.getParent()+File.separator+"TEXTURES.BIN");
+							var fTex = new File(f.getCanonicalPath().replace("GEOMETRY", "TEXTURES"));
+							if (fTex.isFile()) {
+								fTex.renameTo(new File(fTex.getAbsolutePath() + ".bak_" + new SimpleDateFormat("yyMMdd-HHmmss").format(new Date(fTex.lastModified()))));
+							}
+							mainTPK.defaultCompressionType = mainGeometry.defaultCompressionType;
+							mainTPK.defaultCompressionLevel = mainGeometry.defaultCompressionLevel;
+							mainTPK.save(new File(f.getCanonicalPath().replace("GEOMETRY", "TEXTURES")), status);
+						}
+						javafx.application.Platform.runLater(() -> {
+							if (!disableWarnings.isSelected()) new Alert(Alert.AlertType.INFORMATION, "Model saved successfully.", ButtonType.OK).show();
+							status.text.setText(null);
+							status.progress.setProgress(0);
+						});
+						
+					} else if (filter == EXT_OBJ) {
+						javafx.application.Platform.runLater(() -> {
+							status.text.setText("Saving Wavefront OBJ...");
+							status.progress.setProgress(-1);
+						});
+						WavefrontOBJ.save(mainGeometry, f.getAbsolutePath());
+						writeConfigAndTextures(f);
+						
+					} else if (filter == EXT_Z3D) {
+						javafx.application.Platform.runLater(() -> {
+							status.text.setText("Saving ZModeler2 scene...");
+							status.progress.setProgress(-1);
+						});
+						ZModelerZ3D.save(mainGeometry, f.getAbsolutePath());
+						writeConfigAndTextures(f);
+					} else if (filter == EXT_GLTF) {
+						javafx.application.Platform.runLater(() -> {
+							status.text.setText("Saving glTF...");
+							status.progress.setProgress(-1);
+						});
+						GLTF.save(mainGeometry, f.getAbsolutePath(), false);
+						writeConfigAndTextures(f);
+					} 
+//								else if (filter == TYPE_GLB) {
+//									javafx.application.Platform.runLater(() -> {
+//										status.text.setText("Saving glTF Binary...");
+//										status.progress.setProgress(-1);
+//									});
+//									GLTF.save(mainGeometry, f.getAbsolutePath(), true);
+//									writeConfigAndTextures(f);
+//								}
+				} catch (Exception e2) {
+					e2.printStackTrace();
+					javafx.application.Platform.runLater(() -> new Alert(Alert.AlertType.ERROR, "Error saving model!\n"+e2.getMessage()).show());
+				}
+
+		    	mainGeometry.parts = oldParts;
+		    }
+
+			private void writeConfigAndTextures(@SuppressWarnings("hiding") File f) throws IOException, Exception {
+				javafx.application.Platform.runLater(() -> {
+					status.text.setText("Writing configuration file...");
+					status.progress.setProgress(-1);
+				});
+				mainGeometry.writeConfig(new File(f.getParent() + File.separator + f.getName().replace(f.getName().split("\\.")[f.getName().split("\\.").length-1], "ini")));
+				if (importExportTextures.isSelected() && loadTextures.isSelected() && mainTPK != null) {
+					javafx.application.Platform.runLater(() -> {
+						status.text.setText("Writing textures...");
+						status.progress.setProgress(-1);
+					});
+					mainTPK.exportToFolder(f.getParent(), mainGeometry.carname);
+				}
+				
+				javafx.application.Platform.runLater(() -> {
+					if (!disableWarnings.isSelected()) new Alert(Alert.AlertType.INFORMATION, "Model exported successfully.", ButtonType.OK).show();
+					status.text.setText(null);
+					status.progress.setProgress(0);
+				});
+			}
+		}.start();
 	}
 	
 	public static EventHandler<ActionEvent> handleFileExit(Stage primaryStage) {
@@ -1768,6 +1827,7 @@ public class GeometryEditorGUI extends Application {
 			var show = new CheckBox("Show this menu on file reload");		
 			var ok = new Button("OK");
 			ok.setCenterShape(true);
+			ok.setDefaultButton(true);
 			show.setSelected(showImportSettingsOnReload.isSelected());
 			
 			vb.getChildren().addAll(show, ok);
@@ -2592,7 +2652,7 @@ public class GeometryEditorGUI extends Application {
 
 	public static void tryLoadGlobalTextures(File selected1) throws FileNotFoundException, IOException, Exception {
 		var lookup = selected1.getParentFile();
-		lookup: while(lookup != null) {
+		lookup: while(lookup != null && lookup.listFiles() != null) {
 			for (var f : lookup.listFiles()) {
 				if (f.getName().equals("GLOBAL") && f.isDirectory()) {
 					if (addAllTexturesFromTPKsInFile(new File(f.getCanonicalPath() + File.separator + "GlobalB.lzc")) == -1) {

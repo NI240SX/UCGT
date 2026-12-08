@@ -1,4 +1,4 @@
-package fr.ni240sx.ucgt.geometryFile.geometry;
+package fr.ni240sx.ucgt.compression;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
